@@ -109,7 +109,6 @@ async function assessmentPages(path, params = {}, signal) {
 
 export const apiAssessmentPlants = (signal) => assessmentPages('/plants', {}, signal)
 export const apiGetRegions = (signal) => request('/regions', { signal })
-export const apiCreateFarmingPlan = (body) => request('/farming-plans', { method: 'POST', body })
 export const apiCropGuides = signal => assessmentPages('/crop-guides', {}, signal)
 export const apiCropGuide = (id, signal) => request(`/crop-guides/${encodeURIComponent(id)}`, { signal })
 export const apiPlanSubmissions = (plantId, signal) => assessmentPages('/farming-plan-submissions', { plant_id: plantId }, signal)

@@ -104,6 +104,9 @@ export default function VisionHistory({ plantId, planId, analysisId, refresh }) 
     }).catch(e => { if (!abort.signal.aborted) setState({ error: message(e) }) })
     return () => abort.abort()
   }, [plantId, skip, reload, refresh, applied])
+  if (selected) return <section className="card"><button className="icon-btn" onClick={() => setSelected('')}>분석 이력 목록으로</button>
+    <SavedAnalysis key={selected} id={selected} plantId={plantId} planId={planId} refresh={`${reload}:${refresh}`} onReviewed={() => setReload(v => v + 1)} devices={deviceState.data} />
+  </section>
   return <section className="card" aria-label="저장된 분석 이력">
     <div className="tractor-header"><h3>저장된 분석 이력</h3><button className="icon-btn" onClick={() => setReload(v => v + 1)}>이력 새로고침</button></div>
     <p className="camera-help">자동 촬영의 최종 증빙과 직접 업로드한 분석 결과를 조회합니다. 촬영일이 없으면 분석일로 검색합니다. 감지용 임시 프레임은 표시하지 않습니다.</p>
@@ -124,6 +127,6 @@ export default function VisionHistory({ plantId, planId, analysisId, refresh }) 
       </tbody></table></div> : <p>저장된 분석 이력이 없습니다.</p>}
     </>}
     <div className="tractor-buttons"><button className="icon-btn" disabled={skip === 0 || state.loading} onClick={() => { setSelected(''); setSkip(v => Math.max(0,v-20)) }}>이전</button><span>{Math.floor(skip/20)+1} 페이지</span><button className="icon-btn" disabled={!state.data || skip + 20 >= state.data.total || state.loading} onClick={() => { setSelected(''); setSkip(v => v+20) }}>다음</button></div>
-    {selected && <SavedAnalysis key={selected} id={selected} plantId={plantId} planId={planId} refresh={`${reload}:${refresh}`} onReviewed={() => setReload(v => v + 1)} devices={deviceState.data} />}
+
   </section>
 }

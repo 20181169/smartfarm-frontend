@@ -6,9 +6,8 @@ import {
   apiPlanAssessments, apiSavePlanAssessment, apiFarmingActivity, apiAssessmentAnalysis, apiAssessmentImage,
 } from '../lib/api'
 import './PlanAssessmentView.css'
-import PlanCreateForm from './PlanCreateForm'
 import PlanActions from './PlanActions'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import FarmingWorkflow from '../components/FarmingWorkflow'
 import { activityTypeLabel, planActivityIssues, workflowDate, workflowPath } from '../lib/workflow'
 
@@ -100,6 +99,7 @@ function Activity({ match, valid, invalid, plan }) {
 
 function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
   const { hasPermission } = useApp()
+  const [action, setAction] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   useEffect(() => { onBusy(actionBusy) }, [actionBusy, onBusy])
   const canReadMatches = hasPermission('farming_match:read')
@@ -164,7 +164,7 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
         {hasPermission('report:read') && <Link className="icon-btn" to={workflowPath('/compliance-report', { ...context, from: plan.planned_start_date, to: plan.planned_end_date })}>이 기간의 보고서</Link>}
       </div>
       <p className="workflow-next">{excluded ? '취소된 계획입니다. 기존 활동과 평가 이력을 확인할 수 있습니다.' : matches.length ? '연결된 활동과 증빙을 확인하세요. 최종 이행 평가는 계획 기간이 끝난 뒤 진행합니다.' : '다음 단계: AI 증빙을 준비하고 활동을 제출하세요. 검수자가 활동을 확정하고 이 계획에 연결합니다.'}</p>
-      <PlanActions plan={plan} matches={matches} onBusy={setActionBusy} disabled={saving} onDone={() => onPlanChanged(plan.plan_id)} />
+      <PlanActions mode={action} setMode={setAction} plan={plan} matches={matches} onBusy={setActionBusy} disabled={saving} onDone={() => { setAction(''); onPlanChanged(plan.plan_id) }} />
       <div className="assessment-metrics">
         <div>진행 단계<b>{PHASES[preview.phase] || '확인 필요'}</b></div>
         <div>유효 활동<b>{preview.valid_event_count ?? '—'}건</b></div>
@@ -180,7 +180,7 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
         {!canReadMatches ? <p>계획에 연결된 활동을 조회할 권한이 없습니다.</p> : matches.length ? matches.map((match) => <Activity key={match.match_id} plan={plan} match={match} valid={validIds.has(match.event_id)} invalid={match.event_status === 'cancelled'} />)
           : <p>이 계획에 연결된 영농활동이 없습니다.</p>}
       </section>
-      <section className="card" aria-label="평가 입력">
+      {!action && <section className="card" aria-label="평가 입력">
         <h3 className="card-title">계획 이행 평가</h3>
         {!canAssess ? <p className="assessment-message">조회 전용입니다. 이행평가 수정 권한이 있는 계정에서 등록할 수 있습니다.</p>
           : excluded ? <p className="assessment-message">취소되었거나 평가에서 제외된 계획입니다. 기존 평가 이력만 확인할 수 있습니다.</p>
@@ -193,7 +193,7 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
               {saveError && <Failure error={saveError} />}
               <button className="btn-terracotta" disabled={!evaluationReady || saving || actionBusy || !result || !comment.trim()} type="submit">{saving ? '저장 중…' : '평가 저장'}</button>
             </form>}
-      </section>
+      </section>}
     </div>
     <section className="card" aria-label="평가 이력">
       <h3 className="card-title">평가 이력 ({history.length}건)</h3>
@@ -208,8 +208,10 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
 }
 
 function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSelect }) {
-  const createdPlan = useRef(null)
-  const [createdNotice, setCreatedNotice] = useState('')
+  const navigate = useNavigate()
+  const { hasPermission, plantList, selectPlant } = useApp()
+  const updatedPlan = useRef(null)
+  const [planNotice, setPlanNotice] = useState('')
   const [plants, setPlants] = useState(null)
   const [plantId, setPlantId] = useState('')
   const [plantError, setPlantError] = useState('')
@@ -235,7 +237,7 @@ function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSel
     const controller = new AbortController()
     setPlans(null); setPlanId(''); setPlanError('')
     if (plantId) apiFarmingPlans(plantId, controller.signal).then((items) => {
-      if (!controller.signal.aborted) { setPlans(items); setPlanId(items.some(p => p.plan_id === createdPlan.current) ? createdPlan.current : items.some(p => p.plan_id === requestedPlanId) ? requestedPlanId : items[0]?.plan_id || ''); createdPlan.current = null }
+      if (!controller.signal.aborted) { setPlans(items); setPlanId(items.some(p => p.plan_id === updatedPlan.current) ? updatedPlan.current : items.some(p => p.plan_id === requestedPlanId) ? requestedPlanId : items[0]?.plan_id || ''); updatedPlan.current = null }
     }).catch((e) => { if (!controller.signal.aborted) setPlanError(errorText(e)) })
     return () => controller.abort()
   }, [plantId, planReload, requestedPlanId])
@@ -244,7 +246,7 @@ function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSel
       {plantError ? <Failure error={plantError} retry={() => setPlantReload((v) => v + 1)} /> : !plants ? <p role="status">발전소 목록을 불러오는 중입니다.</p>
         : !plants.length ? <p>조회 가능한 발전소가 없습니다. 담당 발전소 배정을 확인해 주세요.</p> : <>
           <div className="assessment-controls">
-            <label>평가 대상 발전소<select aria-label="평가 대상 발전소" className="input" value={plantId} disabled={busy} onChange={(e) => { if (e.target.value === plantId) return; setPlantId(e.target.value); setPlanId(''); setPlans(null); setCreatedNotice(''); createdPlan.current = null }}>{plants.map((p) => <option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label>
+            <label>평가 대상 발전소<select aria-label="평가 대상 발전소" className="input" value={plantId} disabled={busy} onChange={(e) => { if (e.target.value === plantId) return; setPlantId(e.target.value); setPlanId(''); setPlans(null); setPlanNotice(''); updatedPlan.current = null }}>{plants.map((p) => <option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label>
             <label>영농계획<select aria-label="영농계획" className="input" value={planId} disabled={busy || !plans?.length} onChange={(e) => { setPlanId(e.target.value); onSelect(plantId, e.target.value) }}>
               {!plans?.length && <option value="">{planError ? '조회 실패' : plans ? '등록된 계획 없음' : '불러오는 중…'}</option>}
               {plans?.map((p) => <option key={p.plan_id} value={p.plan_id}>{p.title} ({p.planned_start_date} ~ {p.planned_end_date}){p.status === 'cancelled' ? ' · 취소' : ''}</option>)}
@@ -255,11 +257,13 @@ function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSel
           {plans && !plans.length && <p>이 발전소에 등록된 영농계획이 없습니다.</p>}
         </>}
     </div>
-    {createdNotice && <p role="status">{createdNotice}</p>}
-    {plantId && <PlanCreateForm key={plantId} plantId={plantId} disabled={busy} onBusy={setBusy} onCreated={plan => {
-      createdPlan.current = plan.plan_id; setCreatedNotice('영농계획을 등록했습니다. 다음으로 AI 증빙을 준비하고 활동을 제출하세요.'); setPlanReload(v => v + 1); onSelect(plantId, plan.plan_id)
-    }} />}
-    {plantId && planId && <PlanDetail key={`${plantId}:${planId}`} planId={planId} canAssess={canAssess} onBusy={setBusy} onPlanChanged={id => { createdPlan.current = id; setCreatedNotice('계획 변경사항을 반영했습니다.'); setPlanReload(v => v + 1) }} />}
+    {planNotice && <p role="status">{planNotice}</p>}
+    {plantId && hasPermission('farming_plan:create') && hasPermission('crop_guide:read') && <button className="icon-btn"
+      disabled={busy || !plantList.some(p => p.id === plantId)} onClick={() => {
+        selectPlant(plantId)
+        navigate('/farming-workspace?tab=plan&view=new-plan')
+      }}>새 연간계획 작성</button>}
+    {plantId && planId && <PlanDetail key={`${plantId}:${planId}`} planId={planId} canAssess={canAssess} onBusy={setBusy} onPlanChanged={id => { updatedPlan.current = id; setPlanNotice('계획 변경사항을 반영했습니다.'); setPlanReload(v => v + 1) }} />}
   </>
 }
 

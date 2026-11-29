@@ -24,7 +24,8 @@ export const ACTIVITY_TYPES = {
   machinery_work: '농기계 작업', sowing: '파종', transplanting: '이식', irrigation: '관수',
   fertilization: '시비', weeding: '제초', pest_control: '병해충 방제', harvesting: '수확',
 }
-export const activityTypeLabel = value => ACTIVITY_TYPES[value] || value || '작업 유형 미등록'
+const guideActivityLabels = { seedling: '육묘', spraying: '방제', growth_management: '생육 관리' }
+export const activityTypeLabel = value => ACTIVITY_TYPES[value] || guideActivityLabels[value] || value || '작업 유형 미등록'
 
 export function workflowDate(value = new Date()) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
@@ -50,6 +51,11 @@ export function planPeriod(granularity, start, end) {
     return { start: first, end: iso(day) }
   }
   return { start, end }
+}
+
+export function activityStartFromEvidence(rows) {
+  return rows.map(row => row?.captured_at || row?.analyzed_at)
+    .filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0]
 }
 
 export function planActivityIssues(plan, activity, requireConfirmed = false) {

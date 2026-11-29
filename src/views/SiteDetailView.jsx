@@ -4,7 +4,6 @@ import { ClipboardList, Video } from 'lucide-react'
 import { AGRI_ADMIN_DATA, complianceBadge } from '../data/compliance'
 
 const SITES = Object.values(AGRI_ADMIN_DATA.sites)
-const demoAction = (n) => alert(`데모: '${n}' 은(는) 백엔드 액션 API가 아직 없습니다.`)
 
 export default function SiteDetailView() {
   const navigate = useNavigate()
@@ -85,8 +84,7 @@ export default function SiteDetailView() {
         <div className="card-header">
           <span className="card-title text-terra">⚠️ 이상징후 및 관찰 항목</span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="icon-btn" onClick={() => demoAction('사업자 보충 사진 요청')}>사업자 보충 사진 요청</button>
-            <button className="btn-terracotta" onClick={() => demoAction('현장점검 배정')}>현장점검 배정</button>
+            <span className="text-muted">시연 조치 예시 · 사업자 보충 사진 요청, 현장점검 배정</span>
           </div>
         </div>
         <div className="info-list">
@@ -97,7 +95,6 @@ export default function SiteDetailView() {
             </div>
           ))}
         </div>
-        <div className="text-muted" style={{ fontSize: 11, marginTop: 8 }}>※ 사진 요청·현장점검 배정은 백엔드 액션 API 미구현(데모)</div>
       </div>
     </div>
   )

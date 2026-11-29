@@ -10,7 +10,7 @@ import { useWorkflowQuery, useWorkflowMutation, QueryStatus, MutationStatus, Rev
 import FarmingWorkflow, { ActivityTypeSelect, PlanSummary } from '../components/FarmingWorkflow'
 import {
   workflowTime, workflowStates, activityPayload, canResubmitActivity, canReviewActivity,
-  activityTypeLabel, planActivityIssues, workflowPath, workflowDate,
+  activityTypeLabel, activityStartFromEvidence, planActivityIssues, workflowPath, workflowDate,
 } from '../lib/workflow'
 import { confirmActivityAndLink } from '../lib/activityReview'
 import ActivityEvidence from './ActivityEvidence'
@@ -31,7 +31,7 @@ function ActivityForm({ plantId, activity, plans, initialPlan, analysisId, onDon
   const mutation = useWorkflowMutation()
   useEffect(() => { onBusy(mutation.busy); return () => onBusy(false) }, [mutation.busy, onBusy])
   const selectedRows = (evidence.data || []).filter(row => selected.includes(row.analysis_id))
-  const startedAt = selectedRows.map(row => row.captured_at || row.analyzed_at).filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0]
+  const startedAt = activityStartFromEvidence(selectedRows)
   const issues = plan && selected.length ? planActivityIssues(plan, { plant_id: plantId, activity_type: type, started_at: startedAt }) : []
   const unavailable = evidence.data && selected.some(id => !evidence.data.some(e => e.analysis_id === id))
   function selectPlan(id) {
@@ -155,7 +155,7 @@ function PlantActivities({ plantId, params, setParams, onBusy }) {
   const canReview = hasPermission('farming_activity:review')
   const reviewMode = canReview && params.get('review') === '1'
   const canReadContext = hasPermission('farming_plan:read') && hasPermission('farming_match:read')
-  const [selected, setSelected] = useState(params.get('activity') || '')
+  const selected = params.get('activity') || ''
   const [form, setForm] = useState(() => params.get('create') === '1' && hasPermission('farming_activity:create') ? {} : null)
   const [version, setVersion] = useState(0), [notice, setNotice] = useState(''), [filter, setFilter] = useState(reviewMode ? 'draft' : ''), [linkFilter, setLinkFilter] = useState('')
   useEffect(() => { if (reviewMode) setFilter('draft') }, [reviewMode])
@@ -179,11 +179,12 @@ function PlantActivities({ plantId, params, setParams, onBusy }) {
     setParams(next, { replace: true })
   }
   function changed() { setVersion(v => v + 1) }
-  function selectActivity(id) { setSelected(id); updateParams({ activity: id, create: null, evidence: null }) }
+  function selectActivity(id) { updateParams({ activity: id, create: null, evidence: null }) }
   return <>
     <FarmingWorkflow current="activity" context={{ plantId, planId: plan?.plan_id }} />
-    {canReadContext && (!reviewMode || params.get('plan')) && <section className="card"><label className="field">작업 기준 계획<select className="input" aria-label="활동 기준 계획" value={plan?.plan_id || ''} disabled={busy || !!form || !context.data} onChange={e => updateParams({ plan: e.target.value })}><option value="">전체 계획 · 계획 미지정</option>{context.data?.plans.map(p => <option key={p.plan_id} value={p.plan_id}>{planOption(p)}{p.status === 'cancelled' ? ' · 취소됨' : ''}</option>)}</select></label><QueryStatus state={context} />{plan && <div style={{ marginTop: 12 }}><PlanSummary plan={plan} /></div>}{params.get('plan') && context.data && !plan && <p role="alert">선택한 계획을 이 발전소에서 찾을 수 없습니다. 계획을 다시 선택해 주세요.</p>}</section>}
-    <section className="card"><div className="workflow-card-heading"><h2>영농활동</h2><div className="workflow-actions">{hasPermission('farming_activity:create') && <button className="btn-primary" disabled={!!form || busy || context.loading} onClick={() => { setNotice(''); setForm({}); updateParams({ create: '1', activity: null }) }}>영농활동 등록</button>}<button className="icon-btn" disabled={!!form || busy} onClick={changed}>활동 목록 새로고침</button></div></div>
+    {selected && !form && <button className="icon-btn" disabled={busy} onClick={() => selectActivity('')}>영농활동 목록으로</button>}
+    {!selected && !form && canReadContext && (!reviewMode || params.get('plan')) && <section className="card"><label className="field">작업 기준 계획<select className="input" aria-label="활동 기준 계획" value={plan?.plan_id || ''} disabled={busy || !!form || !context.data} onChange={e => updateParams({ plan: e.target.value })}><option value="">전체 계획 · 계획 미지정</option>{context.data?.plans.map(p => <option key={p.plan_id} value={p.plan_id}>{planOption(p)}{p.status === 'cancelled' ? ' · 취소됨' : ''}</option>)}</select></label><QueryStatus state={context} />{plan && <div style={{ marginTop: 12 }}><PlanSummary plan={plan} /></div>}{params.get('plan') && context.data && !plan && <p role="alert">선택한 계획을 이 발전소에서 찾을 수 없습니다. 계획을 다시 선택해 주세요.</p>}</section>}
+    {!selected && !form && <section className="card"><div className="workflow-card-heading"><h2>영농활동</h2><div className="workflow-actions">{hasPermission('farming_activity:create') && <button className="btn-primary" disabled={!!form || busy || context.loading} onClick={() => { setNotice(''); setForm({}); updateParams({ create: '1', activity: null }) }}>영농활동 등록</button>}<button className="icon-btn" disabled={!!form || busy} onClick={changed}>활동 목록 새로고침</button></div></div>
       {canReview && <><p className="text-muted">이 발전소의 검토 대기 활동에서 ‘검토하기’를 누르면 첨부 사진·증빙과 승인·반려 입력 화면이 열립니다.</p>{state.data && <div className="workflow-queue-tabs" role="group" aria-label="영농활동 검토 분류">{[['draft', '검토 대기'], ['', '전체'], ['confirmed', '확정'], ['cancelled', '반려']].map(([status, label]) => <button type="button" className="icon-btn" aria-pressed={filter === status} disabled={busy || !!form} key={status} onClick={() => setFilter(status)}>{label} {state.data.filter(a => !status || a.status === status).length}건</button>)}</div>}</>}
       <div className="workflow-actions"><label>상태 <select aria-label="활동 상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{['draft', 'confirmed', 'cancelled'].map(s => <option value={s} key={s}>{workflowStates[s]}</option>)}</select></label>{canReadContext && <label>계획 연결 <select aria-label="계획 연결 상태 필터" value={linkFilter} onChange={e => setLinkFilter(e.target.value)}><option value="">전체</option>{plan && <option value="related">선택한 계획의 활동 · 연결 후보</option>}<option value="linked" disabled={!context.data}>연결 완료</option><option value="unlinked" disabled={!context.data}>미연결</option></select></label>}</div>
       <QueryStatus state={state} />{rows && <ul className="workflow-list">{rows.length ? rows.map(a => {
@@ -192,11 +193,12 @@ function PlantActivities({ plantId, params, setParams, onBusy }) {
           {canReadContext && <div className="workflow-link-state">{link ? <>연결된 계획: <Link to={workflowPath('/plan-assessment', { plantId, planId: link.plan_id })}>{link.plan.title}</Link></> : context.data ? <>계획 미연결{plan && !planActivityIssues(plan, a).length && <> · 선택한 계획과 유형·기간 일치</>}</> : context.error ? '계획 연결 정보 조회 실패' : '계획 연결 정보 확인 중…'}</div>}
         </li>
       }) : <li>{canReview && filter === 'draft' ? <>검토 대기 활동이 없습니다. <button className="icon-btn" onClick={() => setFilter('')}>전체 활동 · 검토 이력 보기</button></> : '해당하는 영농활동이 없습니다.'}</li>}</ul>}
-    </section>
+    </section>}
+    {form && <QueryStatus state={context} />}
     {notice && <p role="status" className="workflow-notice">{notice}</p>}
     {form && !context.loading && <ActivityForm onBusy={setBusy} key={form.event_id || 'new'} plantId={plantId} activity={form.event_id ? form : null} plans={context.data?.plans || []} initialPlan={plan} analysisId={params.get('evidence')} onCancel={() => { setForm(null); updateParams({ create: null, evidence: null }) }} onDone={(a, submittedPlan) => {
       setNotice('영농활동을 제출했습니다. 검수자가 증빙과 활동을 검토하고 계획에 연결할 수 있습니다.')
-      setForm(null); setSelected(a.event_id); setFilter(''); setLinkFilter(''); updateParams({ activity: a.event_id, plan: submittedPlan || null, create: null, evidence: null }); changed()
+      setForm(null); setFilter(''); setLinkFilter(''); updateParams({ activity: a.event_id, plan: submittedPlan || null, create: null, evidence: null }); changed()
     }} />}
     {selected && !form && <ActivityDetail onBusy={setBusy} key={selected} id={selected} refresh={version} context={context.data} contextState={canReadContext ? context : null} contextPlan={plan} onChanged={changed} onEdit={setForm} />}
   </>

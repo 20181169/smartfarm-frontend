@@ -6,11 +6,10 @@ import { workflowPath } from '../lib/workflow'
 import { CameraNav, CameraScope, useCameraScope } from '../components/CameraWorkflow'
 import { MutationStatus, QueryStatus, useWorkflowMutation, useWorkflowQuery } from '../components/WorkflowUI'
 
-export function CameraRegistration({ plantId, onCreated }) {
-  const [open, setOpen] = useState(false)
+export function CameraRegistration({ plantId, onCreated, open, setOpen }) {
   const mutation = useWorkflowMutation()
   return <section className="card camera-panel">
-    <button type="button" className="icon-btn" aria-expanded={open} onClick={() => setOpen(v => !v)}>카메라 장비 등록</button>
+    <button type="button" className="icon-btn" aria-expanded={open} disabled={mutation.busy} onClick={() => setOpen(!open)}>{open ? '카메라 등록 닫기' : '카메라 장비 등록'}</button>
     {open && <form className="workflow-form" aria-label="카메라 장비 등록" onSubmit={e => {
       e.preventDefault()
       const values = Object.fromEntries(new FormData(e.currentTarget))
@@ -96,6 +95,8 @@ export default function CameraSettingsView() {
   const { plantId, params, setParams, hasPermission, user } = scope
   const canReadDevices = hasPermission('device:read')
   const devices = useWorkflowQuery(signal => plantId && canReadDevices ? apiCameraDevices(plantId, signal) : Promise.resolve([]), [plantId, canReadDevices, user?.userId])
+  const [registeringPlant, setRegisteringPlant] = useState('')
+  const registering = !!plantId && registeringPlant === plantId
   const selectedId = params.get('camera') || devices.data?.[0]?.device_id
   const selected = devices.data?.find(d => d.device_id === selectedId && d.plant_id === plantId)
   return <div className="view stack">
@@ -103,8 +104,8 @@ export default function CameraSettingsView() {
     <CameraScope scope={scope} /><CameraNav current="/camera-settings" plantId={plantId} planId={params.get('plan')} />
     {plantId && <>
       {!canReadDevices ? <p role="status">카메라 목록을 선택하려면 장비 조회 권한이 필요합니다.</p> : <>
-        {hasPermission('device:create') && <CameraRegistration key={`${user.userId}:${plantId}`} plantId={plantId} onCreated={id => { devices.reload(); setParams({ plant: plantId, camera: id, ...(params.get('plan') ? { plan: params.get('plan') } : {}) }) }} />}
-        <div className="camera-layout"><section className="card camera-panel" aria-label="카메라 장비 목록"><div className="workflow-card-heading"><h2>카메라 장비</h2><button className="icon-btn" onClick={devices.reload}>목록 새로고침</button></div><QueryStatus state={devices} />
+        {hasPermission('device:create') && <CameraRegistration open={registering} setOpen={value => setRegisteringPlant(value ? plantId : '')} key={`${user.userId}:${plantId}`} plantId={plantId} onCreated={id => { devices.reload(); setParams({ plant: plantId, camera: id, ...(params.get('plan') ? { plan: params.get('plan') } : {}) }) }} />}
+        {!registering && <div className="camera-layout"><section className="card camera-panel" aria-label="카메라 장비 목록"><div className="workflow-card-heading"><h2>카메라 장비</h2><button className="icon-btn" onClick={devices.reload}>목록 새로고침</button></div><QueryStatus state={devices} />
           {devices.data?.length === 0 && <p>등록된 카메라가 없습니다. 카메라 장비를 먼저 등록해 주세요.</p>}
           <ul className="camera-list">{devices.data?.map(d => <li key={d.device_id} aria-current={selectedId === d.device_id}>
             <strong>{d.name}</strong><p>{d.model || '모델 미등록'} · 장비 {DEVICE_STATES[d.status] || d.status}</p>
@@ -112,7 +113,7 @@ export default function CameraSettingsView() {
           </li>)}</ul>
         </section>
           {selected ? <RuntimePanel key={`${user.userId}:${plantId}:${selected.device_id}`} device={selected} canUpdate={hasPermission('camera_runtime:update')} planId={params.get('plan')} /> : params.get('camera') && devices.data ? <p role="alert">선택한 발전소의 카메라를 다시 선택해 주세요.</p> : null}
-        </div>
+        </div>}
       </>}
     </>}
   </div>

@@ -73,23 +73,14 @@
 .report-property-grid > .report-field { padding: 3mm 4mm; border-bottom: 1px solid var(--report-line); border-right: 1px solid var(--report-line); }
 .report-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--report-line); background: white; margin: 3mm 0; }
 .report-stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.report-farming-demo { padding: 0; background: white; }
-.report-demo-heading { margin: 0 0 3mm; }
-.report-demo-heading h2 { margin: 0; font-size: 12pt; }
-.report-demo-metrics { border-top: 1px solid var(--report-line); border-left: 1px solid var(--report-line); }
-.report-demo-metrics > div { display: grid; grid-template-columns: 56mm minmax(0, 1fr); }
-.report-demo-metrics dt, .report-demo-metrics dd { margin: 0; padding: 2.5mm 3mm; border-right: 1px solid var(--report-line); border-bottom: 1px solid var(--report-line); font-size: 9pt; }
-.report-demo-metrics dt { background: #f7f8f8; font-weight: 500; }
-.report-demo-metrics dd { font-weight: 500; }
-.report-demo-metrics dd span { color: var(--report-muted); font-weight: 400; }
-.report-farming-stages { display: grid; grid-template-columns: repeat(var(--report-stage-count, 4), minmax(0, 1fr)); gap: 0; margin: 3mm 0 0; padding: 0; list-style: none; border: 1px solid var(--report-line); }
-.report-farming-stages li { padding: 2mm; text-align: center; border-right: 1px solid var(--report-line); }
-.report-farming-stages li.completed { background: #f7f8f8; }
-.report-farming-stages li > span { font-size: 7.5pt; color: var(--report-muted); margin-right: 1mm; }
-.report-farming-stages li:last-child { border-right: 0; }
-.report-farming-stages b { font-size: 9pt; }
-.report-farming-stages small { display: block; font-size: 7.5pt; color: var(--report-muted); }
-.report-farming-stages .completed small { color: var(--report-muted); font-weight: 400; }
+.report-period-summary { padding: 0; background: white; }
+.report-period-heading { margin: 0 0 3mm; }
+.report-period-heading h2 { margin: 0; font-size: 12pt; }
+.report-period-metrics { border-top: 1px solid var(--report-line); border-left: 1px solid var(--report-line); }
+.report-period-metrics > div { display: grid; grid-template-columns: 56mm minmax(0, 1fr); }
+.report-period-metrics dt, .report-period-metrics dd { margin: 0; padding: 2.5mm 3mm; border-right: 1px solid var(--report-line); border-bottom: 1px solid var(--report-line); font-size: 9pt; }
+.report-period-metrics dt { background: #f7f8f8; font-weight: 500; }
+.report-period-metrics dd { font-weight: 500; }
 .report-stat { padding: 2.5mm 3mm; border-right: 1px solid var(--report-line); }
 .report-stat:last-child { border-right: 0; }
 .report-stat > span { display: block; color: var(--report-muted); font-size: 8.5pt; font-weight: 500; }

@@ -109,7 +109,8 @@ export default function CapturePoliciesView() {
     {selectedPlan && <PlanSummary plan={selectedPlan} />}
     {plantId && <><QueryStatus state={devices} /><QueryStatus state={plans} />
       {invalidPlan && <div className="workflow-warning" role="alert">연결할 계획을 찾을 수 없거나 취소된 계획입니다. 계획 화면에서 다시 선택해 주세요. <button className="icon-btn" onClick={() => setParams({ plant: plantId, ...(create ? { create: '1' } : {}) })}>계획 연결 해제</button></div>}
-      <div className="camera-layout"><section className="card camera-panel" aria-label="촬영 정책 목록"><div className="workflow-card-heading"><h2>촬영 정책</h2><button className="icon-btn" onClick={list.reload}>정책 목록 새로고침</button></div>
+      {create && <button className="icon-btn" onClick={() => select(null)}>정책 목록으로</button>}
+      <div className="camera-layout">{!create && <section className="card camera-panel" aria-label="촬영 정책 목록"><div className="workflow-card-heading"><h2>촬영 정책</h2><button className="icon-btn" onClick={list.reload}>정책 목록 새로고침</button></div>
         {canCreate && <button className="btn-primary" onClick={() => select(null, true)}>새 촬영 정책</button>}
         <label className="camera-check" style={{ marginTop: 14 }}><input type="checkbox" checked={onlyEnabled} onChange={e => setOnlyEnabled(e.target.checked)} />사용 중인 정책만</label><QueryStatus state={list} />
         {visible?.length === 0 && <p>{list.data.length ? '조건에 맞는 정책이 없습니다.' : '등록된 촬영 정책이 없습니다.'}</p>}
@@ -118,7 +119,7 @@ export default function CapturePoliciesView() {
           <button className="icon-btn" onClick={() => select(p.policy_id)}>정책 상세 보기</button>
         </li>)}</ul>
         {hasPermission('camera_runtime:read') && <Link to={workflowPath('/camera-settings', { plantId, planId: params.get('plan') })}>카메라 등록 · 접속 설정</Link>}
-      </section>
+      </section>}
         {(policyId || create && canCreate) && !devices.loading && !devices.error && !plans.loading && !plans.error && (!create || !invalidPlan) && <PolicyPanel key={`${user.userId}:${plantId}:${policyId || 'new'}:${params.get('plan') || ''}:${editor}`} policyId={policyId} scope={scope} devices={devices.data || []} plans={plans.data} onSaved={id => { list.reload(); if (create) select(id) }} />}
       </div>
     </>}

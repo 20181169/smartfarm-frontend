@@ -11,6 +11,10 @@ const guide = { guide_id: 'g1', crop_name: '벼', status: 'active', current_guid
 const store = { submissions: [], plans: [], analyses: [], events: [], eventReviews: [], visionReviews: [], matches: [], reports: [], approvals: [], devices: [], policies: [], runtimes: new Map(), failMatch: true }
 const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, source_type: 'upload', status: 'candidate', captured_at: at, analyzed_at: at, model_id: 'fixture', detection_count: 1, counts: { tractor: 1 }, detections: [{ detection_id: 'd1', label: 'tractor', confidence: .9 }] })
 ;(async () => {
+  const { PDFDocument } = require('pdf-lib')
+  const original = await PDFDocument.create()
+  original.addPage()
+  const originalBytes = Buffer.from(await original.save())
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://local'), file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname))
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end() }
@@ -72,7 +76,7 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
       if (api === '/farming-plans/reports/data') return json({ plant, total_plans: store.plans.length, summary: {}, activity_summary: { confirmed_event_count: store.matches.length }, plans: store.plans.map(p => ({ ...p, matched_events: store.events.filter(e => store.matches.some(m => m.plan_id === p.plan_id && m.event_id === e.event_id)) })) })
       if (api === '/farming-plans/reports/generate') { const item = { report_id: 'report1', plant_id: 'p1', file_name: 'workflow-report.pdf', period: '2026-11-01 ~ 2026-11-30', issued_at: at }; store.reports.push(item); return json(item, 201) }
       if (api === '/farming-plans/reports/archive') return list(store.reports)
-      if (api.endsWith('/download')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n% fixture\n%%EOF' })
+      if (api.endsWith('/download')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: originalBytes })
       if (api.endsWith('/approval')) { if (method === 'POST') { assert.equal(role, 'INSPECTOR'); const item = { ...body, approval_id: 'approval1', reviewer_name: '검수 담당자', reviewer_role_name: role, signed_at: at }; store.approvals.unshift(item); return json(item, 201) } return json({ latest: store.approvals[0] || null, items: store.approvals, total: store.approvals.length }) }
       if (api === '/devices' && method === 'POST') { const item = { ...body, device_id: 'camera1' }; store.devices.push(item); return json(item, 201) }
       if (api === '/devices') return list(store.devices)
@@ -88,31 +92,66 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
   }
   try {
     const op = await session('PLANT_OPERATOR'), p = op.page
-    await op.go('plan'); await p.getByRole('form', { name: '운영 연간계획 작성', exact: true }).waitFor()
+    await op.go('plan')
+    await p.goto(base + '/#/plan-assessment')
+    await p.getByRole('button', { name: '새 연간계획 작성', exact: true }).click()
+    assert.ok(p.url().includes('/farming-workspace?tab=plan&view=new-plan'))
+    await p.getByRole('form', { name: '운영 연간계획 작성', exact: true }).waitFor()
     await p.getByLabel('가용 인력', { exact: true }).fill('3'); await p.getByLabel('사용 장비', { exact: true }).fill('트랙터 1대')
     await p.getByLabel('재배 연도', { exact: true }).selectOption('2026'); await p.getByRole('button', { name: '2026년 가이드 일정 적용', exact: true }).click()
     assert.equal(await p.getByLabel('사용 장비', { exact: true }).inputValue(), '트랙터 1대')
     await p.getByRole('button', { name: '가이드 일정으로 영농계획 등록', exact: true }).click()
     await p.getByLabel('작업 계획 선택', { exact: true }).waitFor(); assert.equal(store.submissions.length, 1); assert.equal(store.plans.length, 2); op.check()
+    await p.getByRole('button', { name: '새 연간계획 작성', exact: true }).click()
+    await p.getByRole('form', { name: '운영 연간계획 작성' }).waitFor()
+    assert.equal(await p.getByLabel('작업 계획 선택', { exact: true }).count(), 0)
+    assert.equal(await p.getByRole('button', { name: '이 계획의 사진 확인' }).count(), 0)
+    await p.getByRole('button', { name: '계획 작성 닫기' }).click()
+    assert.equal(await p.getByRole('form', { name: '운영 연간계획 작성' }).count(), 0)
     await p.getByRole('button', { name: '이 계획의 사진 확인', exact: true }).click()
     await p.getByText('사진 업로드 · AI 분석', { exact: true }).click()
     const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=', 'base64')
     await p.getByLabel('분석할 사진', { exact: true }).setInputFiles([{ name: 'one.png', mimeType: 'image/png', buffer: image }, { name: 'two.png', mimeType: 'image/png', buffer: image }])
     await p.getByRole('button', { name: '선택한 사진 분석', exact: true }).click()
+    await p.getByText('two.png · 분석 저장 완료', { exact: true }).waitFor()
+    assert.equal(await p.getByRole('button', { name: '사진 목록 새로고침' }).count(), 0)
+    await p.getByRole('button', { name: '사진 목록으로' }).click()
     await p.getByLabel('운영 증빙 a2', { exact: true }).waitFor(); assert.equal(await p.getByLabel('운영 증빙 a1', { exact: true }).isDisabled(), true); op.check()
     const inspector = await session('INSPECTOR'), ip = inspector.page; await inspector.go('gallery')
     assert.equal(await ip.getByLabel('시연 역할', { exact: true }).count(), 0)
-    for (const id of ['a1', 'a2']) { await ip.getByRole('button', { name: `사진 ${id} 상세`, exact: true }).click(); await ip.getByLabel('사진 검토 결과', { exact: true }).selectOption('confirmed'); await ip.getByLabel('사진 검토 의견', { exact: true }).fill('작업 사진 확인'); await ip.getByRole('button', { name: '사진 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 사진 상세', exact: true }).getByRole('heading', { name: '사진 상세 · 확정', exact: true }).waitFor() }
+    for (const id of ['a1', 'a2']) { await ip.getByRole('button', { name: `사진 ${id} 상세`, exact: true }).click(); await ip.getByLabel('사진 검토 결과', { exact: true }).selectOption('confirmed'); await ip.getByLabel('사진 검토 의견', { exact: true }).fill('작업 사진 확인'); await ip.getByRole('button', { name: '사진 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 사진 상세', exact: true }).getByRole('heading', { name: '사진 상세 · 확정', exact: true }).waitFor(); await ip.getByRole('button', { name: '사진 목록으로' }).click() }
     await p.getByRole('button', { name: '사진 목록 새로고침', exact: true }).click(); await p.getByLabel('운영 증빙 a1', { exact: true }).check(); await p.getByLabel('운영 증빙 a2', { exact: true }).check(); await p.getByRole('button', { name: '수행 내용 작성', exact: true }).click()
-    await p.getByLabel('수행 내용', { exact: true }).fill('사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).waitFor(); assert.equal(await p.getByLabel('수행 내용', { exact: true }).inputValue(), '사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).click(); await p.getByRole('region', { name: '운영 수행 기록 상세', exact: true }).waitFor(); assert.equal(store.events[0].evidence.length, 2); op.check()
+    await p.getByLabel('수행 내용', { exact: true }).fill('사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.getByRole('button', { name: '갤러리에서 사진 선택' }).click(); await p.getByRole('button', { name: '수행 내용 작성' }).click(); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).waitFor(); assert.equal(await p.getByLabel('수행 내용', { exact: true }).inputValue(), '사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).click(); await p.getByRole('region', { name: '운영 수행 기록 상세', exact: true }).waitFor(); assert.equal(store.events[0].evidence.length, 2); op.check()
     await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과', { exact: true }).selectOption('cancelled'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('작업 내용을 보완해 주세요.'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).locator('.fw-panel-head .fw-tag').filter({ hasText: '반려' }).waitFor(); assert.equal(store.events[0].status, 'cancelled')
     await p.reload(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).click(); await p.getByLabel('수행 내용', { exact: true }).fill('작업 내용을 상세히 보완했습니다.'); await p.getByRole('button', { name: '보완 후 다시 제출', exact: true }).click(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).waitFor({ state: 'hidden' }); assert.equal(store.events.length, 1); assert.equal(store.events[0].status, 'draft')
-    await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('보완 내용 확인'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).waitFor(); const confirmations = writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length; await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor(); assert.equal(writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length, confirmations); inspector.check()
-    await op.go('reports'); await p.getByRole('button', { name: '운영 PDF 보고서 생성', exact: true }).click(); await p.getByRole('article', { name: '보관 보고서 report1', exact: true }).waitFor()
+    await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과').selectOption('confirmed'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('보완 내용 확인'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).waitFor(); const confirmations = writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length; await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor(); assert.equal(writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length, confirmations); inspector.check()
+    await op.go('reports'); await p.getByRole('button', { name: '기간 조회·보고서 작성' }).click(); assert.equal(await p.getByRole('region', { name: '운영 보고서 보관함' }).count(), 0); await p.getByRole('button', { name: '운영 PDF 보고서 생성', exact: true }).click(); await p.getByRole('article', { name: '보관 보고서 report1', exact: true }).waitFor()
     await inspector.go('reports'); await ip.getByRole('button', { name: '보고서 검토·서명', exact: true }).click(); await ip.getByRole('button', { name: '승인 대상 PDF 미리보기', exact: true }).click(); await ip.getByTitle('승인 대상 PDF: 2026-11-01 ~ 2026-11-30').waitFor(); await ip.getByLabel('보고서 최종 검토 의견', { exact: true }).fill('보고서 확인'); await ip.getByRole('button', { name: '보고서 승인', exact: true }).click(); await ip.getByRole('button', { name: '승인 확정', exact: true }).click(); await ip.getByText('승인 완료 · 검수 담당자 / INSPECTOR', { exact: true }).waitFor(); inspector.check()
     await op.go('reports'); const download = p.waitForEvent('download'); await p.getByRole('button', { name: 'PDF 다운로드', exact: true }).click(); assert.equal((await download).suggestedFilename(), 'workflow-report.pdf')
-    await op.go('issues'); await p.getByLabel('현장 확인 메모 제목', { exact: true }).fill('개인 메모'); await p.getByLabel('현장 확인 메모 내용', { exact: true }).fill('현장 특이 사항을 기록합니다.'); const beforeNotes = writes.length; await p.getByRole('button', { name: '개인 현장 메모 저장', exact: true }).click(); await p.getByRole('heading', { name: '개인 메모', exact: true }).waitFor(); assert.equal(writes.length, beforeNotes)
+    await p.getByRole('button', { name: '승인 · 서명 확인' }).click()
+    const receiptPromise = p.waitForEvent('download')
+    await p.getByRole('button', { name: '승인 기록 포함 PDF 다운로드' }).click()
+    const receipt = await receiptPromise
+    assert.equal(receipt.suggestedFilename(), 'workflow-report-승인기록.pdf')
+    assert.equal((await PDFDocument.load(fs.readFileSync(await receipt.path()))).getPageCount(), 2)
+    await op.go('issues'); await p.getByRole('button', { name: '개인 메모 작성' }).click(); await p.getByLabel('현장 확인 메모 제목', { exact: true }).fill('개인 메모'); await p.getByLabel('현장 확인 메모 내용', { exact: true }).fill('현장 특이 사항을 기록합니다.'); const beforeNotes = writes.length; await p.getByRole('button', { name: '개인 현장 메모 저장', exact: true }).click(); await p.getByRole('heading', { name: '개인 메모', exact: true }).waitFor(); assert.equal(writes.length, beforeNotes)
     await p.getByRole('button', { name: '샘플 시연', exact: true }).click(); await p.getByRole('heading', { name: '이전 로컬 계획', exact: true }).waitFor(); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('farming-local-v1:PLANT_OPERATOR:p1')).revision), 3)
+    await p.getByRole('button', { name: '3. 수행 기록' }).click()
+    await p.getByRole('button', { name: '수행 기록 작성' }).click()
+    await p.getByLabel('작업 제목', { exact: true }).waitFor()
+    assert.equal(await p.getByRole('heading', { name: /저장된 수행 기록/ }).count(), 0)
+    await p.getByRole('button', { name: '기록 목록으로' }).click()
+    await p.getByRole('heading', { name: /저장된 수행 기록/ }).waitFor()
+    await p.getByRole('button', { name: '4. 보고서' }).click()
+    assert.equal(await p.getByRole('button', { name: '새 보고서 작성' }).isDisabled(), true)
+    await p.getByLabel('시연 역할').selectOption('inspector')
+    await p.getByRole('button', { name: '5. 현장 확인' }).click()
+    await p.getByRole('button', { name: '현장 확인 요청 작성' }).click()
+    await p.getByLabel('현장 확인 제목').fill('시연 요청')
+    await p.getByLabel('점검·시정 요청 내용').fill('구역별 사진을 확인해 주세요.')
+    await p.getByRole('button', { name: '현장 확인 요청 기록' }).click()
+    await p.getByRole('heading', { name: '시연 요청' }).waitFor()
+    assert.equal(await p.getByLabel('현장 확인 제목').count(), 0)
     results.push('main five tabs: server guide/year/annual submission, batch upload, inspector photo confirmation, two-photo activity, rejection/resubmission, link-only retry, report approval/download, local-only field notes, sample preservation')
     const admin = await session('SYS_ADMIN'), ap = admin.page; await admin.go('plan'); await ap.getByRole('button', { name: '카메라 · 자동 촬영 설정', exact: true }).click(); await ap.getByRole('button', { name: '카메라 장비 등록', exact: true }).click(); await ap.getByRole('form', { name: '카메라 장비 등록', exact: true }).getByLabel('카메라 이름').fill('메인 화면 카메라'); await ap.getByRole('button', { name: '카메라 등록', exact: true }).click(); await ap.getByLabel('메인 RTSP 주소', { exact: true }).fill('rtsp://fixture:fake-password@camera/main'); await ap.getByLabel('스트림 식별자', { exact: true }).fill('main-cam'); await ap.getByRole('button', { name: '접속 설정 저장', exact: true }).click(); await ap.getByText('카메라 접속 설정을 저장했습니다.', { exact: true }).waitFor(); await ap.getByRole('button', { name: '다음: 자동 촬영 정책 설정', exact: true }).click(); await ap.getByRole('button', { name: '새 촬영 정책', exact: true }).click(); await ap.getByRole('button', { name: '촬영 카메라 추가', exact: true }).click(); await ap.getByRole('combobox', { name: '촬영 카메라 1', exact: true }).selectOption('camera1'); await ap.getByLabel('이벤트 자동 감지', { exact: true }).check(); await ap.getByRole('button', { name: '촬영 정책 등록', exact: true }).click(); await ap.getByRole('button', { name: '촬영 정책 저장', exact: true }).waitFor(); assert.equal(store.policies[0].farming_plan_id, 'plan1'); admin.check()
     assert.equal(await ap.locator('.farming-workspace a[href]').count(), 0)
@@ -122,6 +161,37 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
     results.push('admin configures camera runtime and plan-linked event policy entirely within the main page; desktop/mobile remain usable')
     const viewer = await session('VIEWER'), vp = viewer.page; await viewer.go('plan'); assert.equal(await vp.getByRole('button', { name: '새 연간계획 작성', exact: true }).count(), 0); assert.equal(await vp.getByRole('button', { name: '카메라 · 자동 촬영 설정', exact: true }).count(), 0); await viewer.go('gallery'); assert.equal(await vp.getByLabel('운영 증빙 a1', { exact: true }).count(), 0); assert.equal(await vp.getByLabel('사진 검토 결과', { exact: true }).count(), 0); viewer.check()
     results.push('read-only account sees operational data without registration/review controls')
+    const writesBeforeBrowsing = writes.length
+    const pageErrors = []
+    ap.on('pageerror', error => pageErrors.push(error.message))
+    const routes = ['', 'equipment', 'calendar', 'report', 'overview', 'my-compliance', 'plan-assessment',
+      'oversight', 'site-detail', 'anomalies', 'cctv', 'camera-settings', 'capture-policies', 'compliance-report',
+      'inspection', 'errors', 'settings', 'comparison']
+    for (const route of routes) {
+      await ap.goto(base + '/#/' + route)
+      await ap.waitForFunction(() => document.querySelector('main')?.innerText.trim().length > 0)
+      await ap.waitForLoadState('networkidle')
+      assert.ok((await ap.locator('main').innerText()).trim().length, route)
+      assert.deepEqual(pageErrors, [], route)
+    }
+    assert.equal(writes.length, writesBeforeBrowsing)
+    results.push('all 18 complementary application routes render on navigation without writes')
+    await p.addInitScript(() => {
+      window.__FARMING_REPORT_DATA__ = {
+        plant: { name: '기간 집계 검증' }, from_date: '2026-11-20', to_date: '2026-11-21',
+        activity_summary: { confirmed_event_count: 2 },
+        plans: [{ title: '계획', matched_events: [
+          { event_id: 'in', started_at: '2026-11-19T15:30:00Z', is_valid_evidence: true },
+          { event_id: 'out', started_at: '2026-11-18T15:30:00Z', is_valid_evidence: true },
+        ] }],
+      }
+    })
+    await p.goto(base + '/#/compliance-report/print')
+    await p.reload()
+    await p.waitForFunction(() => window.__FARMING_REPORT_READY__)
+    const summary = p.getByRole('region', { name: '보고 기간 활동 집계' }).last()
+    assert.equal(await summary.locator('dd').allTextContents().then(values => values.join(' / ')), '1건 / 2건')
+    results.push('sample role transitions and print template with actual in-period activity counts')
     console.log(JSON.stringify({ passed: results, externalBusinessWrites: 0 }, null, 2))
   } catch (error) {
     if (process.env.TASK_SCREENSHOTS) {

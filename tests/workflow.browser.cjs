@@ -79,7 +79,10 @@ const roles = {
    return list([]);
   });
   async function go(where){await p.goto(base+'/#/'+where);await p.getByRole('button',{name:'로그아웃'}).waitFor()}
-  async function detail(title){await p.locator('.workflow-list > li').filter({hasText:title}).getByRole('button',{name:/^(활동 상세|검토하기)$/}).click();await p.getByRole('region',{name:'영농활동 상세',exact:true}).getByRole('heading',{name:title,exact:true}).waitFor()}
+  async function detail(title){
+    const back = p.getByRole('button',{name:'영농활동 목록으로',exact:true});
+    if(await back.isVisible()) await back.click();
+    await p.locator('.workflow-list > li').filter({hasText:title}).getByRole('button',{name:/^(활동 상세|검토하기)$/}).click();await p.getByRole('region',{name:'영농활동 상세',exact:true}).getByRole('heading',{name:title,exact:true}).waitFor()}
   async function close(){assert.deepEqual(errors,[]);await context.close()}
   return {p,writes,go,detail,close,failOnce,store,context,setRole:value=>{activeRole=value}};
  }
@@ -102,7 +105,7 @@ const roles = {
    const last=s.writes.at(-1);assert.equal(last.method,'PATCH');assert.equal(last.api,'/farming-activities/returned');assert.deepEqual(Object.keys(last.body).sort(),['activity_type','analysis_ids','description','title']);
    await p.getByRole('region',{name:'검토 이력',exact:true}).getByText('제목을 정정해 주세요',{exact:true}).waitFor();
    assert.equal(await p.getByRole('button',{name:'영농활동 수정 및 재제출',exact:true}).count(),0);
-   await s.go('compliance-report');await p.getByText('승인 · 서명 확인',{exact:true}).click();await p.getByRole('region',{name:'보고서 승인 및 서명',exact:true}).getByText('승인 대기',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'보고서 승인',exact:true}).count(),0);
+   await s.go('compliance-report');await p.getByRole('link',{name:'보관 보고서 검토·다운로드'}).click();await p.getByText('승인 · 서명 확인',{exact:true}).click();await p.getByRole('region',{name:'보고서 승인 및 서명',exact:true}).getByText('승인 대기',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'보고서 승인',exact:true}).count(),0);
    await s.close();results.push('operator: eligible evidence, create, 409, same-event resubmit, preserved history, no self-review/approval');
   }
   {
@@ -175,11 +178,12 @@ const roles = {
    await p.getByRole('button',{name:'PDF 보고서 생성',exact:true}).click();
    await p.getByText('PDF 보고서를 생성하여 보관했습니다.',{exact:false}).waitFor();
    await inspector.go('compliance-report?plant=p1&from=2026-10-01&to=2026-10-31');
+   await review.getByRole('link',{name:'보관 보고서 검토·다운로드'}).click();
    await review.getByRole('button',{name:'보고서 검토·서명',exact:true}).click();
    await review.getByRole('button',{name:'보고서 승인',exact:true}).click();
    await review.getByRole('button',{name:'승인 확정',exact:true}).click();
    await review.getByRole('group',{name:'보고서 승인 상태',exact:true}).getByText('승인 완료',{exact:true}).waitFor();
-   await p.reload();await p.getByRole('group',{name:'보고서 승인 상태',exact:true}).getByText('승인 완료',{exact:true}).waitFor();
+   await p.getByRole('link',{name:'보관 보고서 검토·다운로드'}).click();await p.getByRole('group',{name:'보고서 승인 상태',exact:true}).getByText('승인 완료',{exact:true}).waitFor();
    const downloadEvent=p.waitForEvent('download');await p.getByRole('button',{name:'PDF 다운로드',exact:true}).first().click();assert.equal((await downloadEvent).suggestedFilename(),'report.pdf');
    const admin=await session('SYS_ADMIN',operator.store);await admin.go('my-compliance?plant=p1&activity=new-event');await admin.p.getByText('계획 연결 완료',{exact:true}).waitFor();assert.deepEqual(admin.writes,[]);
    await admin.go('plan-assessment?plant=p1&plan=plan1');await admin.p.getByRole('button',{name:'계획 수정',exact:true}).click();await admin.p.getByLabel('수정 작업 유형',{exact:true}).selectOption('harvesting');await admin.p.getByRole('button',{name:'계획 수정 저장',exact:true}).click();await admin.p.getByRole('alert').filter({hasText:'이미 연결된 확정 활동과 맞지 않습니다'}).waitFor();assert.deepEqual(admin.writes,[]);
@@ -228,7 +232,7 @@ const roles = {
     const s=await session(role),{p}=s;await s.go('oversight');
     assert.equal(await p.getByRole('region',{name:'현장관리자 검토 업무',exact:true}).count(),0);
     assert.equal(await p.locator('.sidebar').getByRole('link',{name:'보고서 검토·서명',exact:true}).count(),0);
-    await s.go('compliance-report?review=1');await p.getByRole('region',{name:'보고서 조회 결과',exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'보고서 승인',exact:true}).count(),0);assert.deepEqual(s.writes,[]);await s.close();
+    await s.go('compliance-report?review=1');await p.getByRole('region',{name:'보관된 PDF 보고서',exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'보고서 승인',exact:true}).count(),0);assert.deepEqual(s.writes,[]);await s.close();
    }
    results.push('review discoverability: inspector/admin dashboard shortcuts, pending activity queue, direct evidence/review entry, archive-first PDF signing entry, no reviewer controls for operator/viewer');
   }

@@ -25,10 +25,10 @@ function MatchForm({ plan, matches, onDone, onBusy, disabled }) {
     <button className="btn-primary" type="submit" disabled={!eventId || !candidates?.some(a => a.event_id === eventId)}>활동 연결</button>
   </fieldset><MutationStatus state={mutation} /></form>
 }
-export default function PlanActions({ plan, matches, onDone, onBusy, disabled }) {
+export default function PlanActions({ plan, matches, onDone, onBusy, disabled, mode, setMode }) {
   const { hasPermission } = useApp()
   const [matchBusy, setMatchBusy] = useState(false)
-  const [mode, setMode] = useState(''), [granularity, setGranularity] = useState(plan.plan_granularity)
+  const [granularity, setGranularity] = useState(plan.plan_granularity)
   const mutation = useWorkflowMutation()
   useEffect(() => { onBusy(mutation.busy || matchBusy); return () => onBusy(false) }, [mutation.busy, matchBusy, onBusy])
   if (plan.status === 'cancelled') return null

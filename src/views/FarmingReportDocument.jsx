@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { activityTypeLabel, workflowDate } from '../lib/workflow'
 
 const REPORT_COMPANY_NAME = '동양연합 엔지니어링'
 const REPORT_COMPANY_LOGO = `${import.meta.env.BASE_URL}logo.png`
@@ -12,13 +13,6 @@ const LABELS = {
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '제외' }
 const ASSESSMENTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
 const STATES = { draft: '검토 전', confirmed: '확정', cancelled: '취소', candidate: '후보', pending: '검토 대기', rejected: '반려' }
-// Requested presentation values. These are not API results or assessment scores.
-const FARMING_DEMO = {
-  monthlyActivityCount: 8,
-  completedStages: 3,
-  // rice_stage_single_robust_v2_yolo11n_cls: SOWING, VEGETATIVE, FLOWERING, HARVEST.
-  stages: ['파종', '생육', '개화', '수확'],
-}
 const list = value => Array.isArray(value) ? value : []
 const text = value => value === null || value === undefined || value === '' ? '—' : String(value)
 const label = value => LABELS[value] || text(value)
@@ -114,20 +108,21 @@ function CountList({ values }) {
   return entries.length ? <div className="report-count-list">{entries.map(([key, value]) => <span key={key}>{label(key)} <b>{number(value)}</b><small>건</small></span>)}</div> : <span className="report-muted">집계 내역 없음</span>
 }
 
-function FarmingProgressDemo({ report }) {
-  const achievementPercent = Math.round(FARMING_DEMO.completedStages / FARMING_DEMO.stages.length * 100)
-  const month = /^(\d{4})-(\d{2})/.exec(report.to_date || '')
-  const monthLabel = month ? `${month[1]}년 ${Number(month[2])}월` : '해당 월'
-  return <section className="report-farming-demo" aria-label="영농 진행 현황">
-    <div className="report-demo-heading"><h2>벼 재배 진행 현황</h2></div>
-    <dl className="report-demo-metrics">
-      <div><dt>파종부터 수확까지 달성률</dt><dd>{achievementPercent}% <span>(전체 {FARMING_DEMO.stages.length}단계 중 {FARMING_DEMO.completedStages}단계 완료)</span></dd></div>
-      <div><dt>월간 농경활동 횟수</dt><dd>{FARMING_DEMO.monthlyActivityCount}회 <span>({monthLabel} · 보고 종료월 기준)</span></dd></div>
+function PeriodActivitySummary({ report, events }) {
+  const inPeriod = new Set()
+  for (const event of events) {
+    const day = workflowDate(event.started_at || null)
+    if (event.event_id && event.is_valid_evidence && day && day >= report.from_date && day <= report.to_date) {
+      inPeriod.add(event.event_id)
+    }
+  }
+  return <section className="report-period-summary" aria-label="보고 기간 활동 집계">
+    <div className="report-period-heading"><h2>보고 기간 활동 집계</h2></div>
+    <dl className="report-period-metrics">
+      <div><dt>기간 내 시작한 유효 활동</dt><dd>{inPeriod.size}건</dd></div>
+      <div><dt>대상 계획에 연결된 전체 확정 활동</dt><dd>{number(report.activity_summary?.confirmed_event_count)}건</dd></div>
     </dl>
-    <ol className="report-farming-stages" style={{ '--report-stage-count': FARMING_DEMO.stages.length }} aria-label="파종부터 수확까지 단계별 진행">
-      {FARMING_DEMO.stages.map((stage, index) => <li key={stage} className={index < FARMING_DEMO.completedStages ? 'completed' : ''}><span>{String(index + 1).padStart(2, '0')}</span><b>{stage}</b><small>{index < FARMING_DEMO.completedStages ? '완료' : '예정'}</small></li>)}
-    </ol>
-
+    <p>기간 내 활동은 한국 시간 작업 시작일을 기준으로 셉니다. 계획별 상세에는 보고 기간 밖의 연결 활동도 포함됩니다.</p>
   </section>
 }
 
@@ -158,10 +153,10 @@ function buildSections(report) {
   </div>
 
   const planBlocks = [
-    block(<FarmingProgressDemo report={report} />),
+    block(<PeriodActivitySummary report={report} events={events} />),
     block(<><Heading>등록 계획 및 평가 기록</Heading><AssessmentStats counts={counts} /></>, plans.length > 0),
   ]
-  plans.forEach((plan, i) => planBlocks.push(block(<article className="report-plan-row" data-record="plan"><div className="report-record-title"><span className="report-index">{String(i + 1).padStart(2, '0')}</span><div><h3>{text(plan.title)}</h3><p>{label(plan.activity_type)}</p></div><Badge value={plan.final_assessment} assessment /></div>
+  plans.forEach((plan, i) => planBlocks.push(block(<article className="report-plan-row" data-record="plan"><div className="report-record-title"><span className="report-index">{String(i + 1).padStart(2, '0')}</span><div><h3>{text(plan.title)}</h3><p>{activityTypeLabel(plan.activity_type)}</p></div><Badge value={plan.final_assessment} assessment /></div>
     <dl className="report-plan-fields"><Field title="계획 기간">{text(plan.planned_start_date)} ~ {text(plan.planned_end_date)}</Field><Field title="유효 연결 활동"><b className="report-inline-number">{number(plan.valid_event_count)}</b> 건</Field><Field title="진행 단계">{PHASES[plan.phase] || text(plan.phase)}</Field></dl></article>)))
   if (!plans.length) planBlocks.push(block(<Empty>해당 기간에 등록된 영농계획이 없습니다.</Empty>))
 

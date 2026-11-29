@@ -193,6 +193,8 @@ const dummyUrl = 'rtsp://fixture:fake-password@camera/main?token=fake-secret'
       await p.getByRole('heading', { name: '접근 권한이 없습니다', exact: true }).waitFor()
       await s.go('cctv?plant=p1&evidence=a1')
       await p.getByRole('region', { name: '저장된 분석 상세' }).getByText('카메라 촬영 · 카메라 ID: c1', { exact: true }).waitFor()
+      assert.equal(await p.getByLabel('증빙 촬영 시작일', { exact: true }).count(), 0)
+      await p.getByRole('button', { name: '분석 이력 목록으로' }).click()
       await p.getByLabel('증빙 촬영 시작일', { exact: true }).fill('2026-11-19')
       await p.getByLabel('증빙 촬영 종료일', { exact: true }).fill('2026-11-21')
       await p.getByLabel('증빙 검토 상태', { exact: true }).selectOption('candidate')

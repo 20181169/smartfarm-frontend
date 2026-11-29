@@ -1,7 +1,6 @@
 import { ClipboardCheck } from 'lucide-react'
 import { AGRI_ADMIN_DATA, complianceBadge } from '../data/compliance'
 
-const demoAction = (n) => alert(`데모: '${n}' 은(는) 백엔드 액션 API가 아직 없습니다.`)
 
 // 현장 점검 및 행정조치 관리 (지자체 감독관용) — 통합 버전 화면 포팅. 백엔드 점검 API 가 없어 데모.
 export default function InspectionView() {
@@ -31,7 +30,7 @@ export default function InspectionView() {
                   <td style={{ textAlign: 'left' }}>{t.reason}</td>
                   <td><span className={`badge ${complianceBadge(t.badge)}`}>{t.level}</span></td>
                   <td><strong>{t.schedule}</strong></td>
-                  <td><button className="icon-btn" onClick={() => demoAction(t.action)}>{t.action}</button></td>
+                  <td><span>{t.action} · 시연 예시</span></td>
                 </tr>
               ))}
             </tbody>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileCheck2, FileDown, RefreshCw } from 'lucide-react'
+import { FileCheck2, RefreshCw } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiDownloadFarmingReport, apiReportEvidenceImage } from '../lib/api'
+import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiReportEvidenceImage } from '../lib/api'
 import './ReportCenterView.css'
+import Download from './ReportDownload'
 import ReportApproval from './ReportApproval'
 import { Link, useSearchParams } from 'react-router-dom'
 import FarmingWorkflow from '../components/FarmingWorkflow'
@@ -21,36 +22,6 @@ function message(e) {
 }
 function ErrorBox({ error, retry }) {
   return <div className="report-message report-error" role="alert">{error}{retry && <div><button className="icon-btn" onClick={retry}>다시 불러오기</button></div>}</div>
-}
-export function Download({ report }) {
-  const { hasPermission } = useApp()
-  const allowed = hasPermission('report:download')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const active = useRef(null)
-  useEffect(() => () => active.current?.abort(), [])
-  const download = async () => {
-    if (!allowed || active.current) return
-    const controller = new AbortController()
-    active.current = controller
-    setBusy(true); setError('')
-    try {
-      const blob = await apiDownloadFarmingReport(report.report_id, controller.signal)
-      if (controller.signal.aborted) return
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = (report.file_name || `farming-report-${report.report_id}.pdf`).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-      document.body.appendChild(link); link.click(); link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch (e) {
-      if (!controller.signal.aborted) setError(message(e))
-    } finally {
-      if (!controller.signal.aborted) { active.current = null; setBusy(false) }
-    }
-  }
-  if (!allowed) return null
-  return <div><button className="icon-btn" disabled={busy} onClick={download}><FileDown size={14} />{busy ? '다운로드 중…' : 'PDF 다운로드'}</button>{error && <ErrorBox error={error} />}</div>
 }
 function Evidence({ evidence, plantId, planId }) {
   const { hasPermission } = useApp()
@@ -97,7 +68,7 @@ function ReportBody({ data }) {
       <section><h3>계획 진행 단계</h3>{Object.entries(PHASES).map(([key, label]) => <span className="badge badge-neutral" key={key}>{label} {num(summary.phase_counts?.[key])}건</span>)}</section>
       <section><h3>최종 평가</h3>{Object.entries(RESULTS).map(([key, label]) => <span className="badge badge-neutral" key={key}>{label} {num(summary.assessment_counts?.[key])}건</span>)}<p>기간 종료 후 미평가 {num(summary.assessment_counts?.unassessed_review_required)}건</p></section>
     </div>
-    <p className="text-muted">미평가는 미이행 판정과 다릅니다. 활동·증빙의 확정 여부와 최종 평가는 서버에 등록된 결과입니다.</p>
+    <p className="text-muted">위 확정 활동은 조회 기간과 겹치는 계획의 연결 실적입니다. 아래에서 각 활동의 작업일을 확인할 수 있습니다.</p>
     <h3>계획별 활동 · 증빙</h3>
     {!data.plans.length ? <p>선택한 기간에 해당하는 영농계획이 없습니다.</p> : data.plans.map((plan) => <details className="report-plan" key={plan.plan_id}>
       <summary><strong>{plan.title}</strong> <span className="badge badge-neutral">{PHASES[plan.phase] || plan.phase}</span> <span className="badge badge-neutral">{RESULTS[plan.final_assessment] || '미평가'}</span></summary>
@@ -159,6 +130,8 @@ function ReportPreview({ query, onBusy, onGenerated }) {
   </section>
 }
 function Archive({ plantId, refresh, reviewMode }) {
+  const { hasPermission } = useApp()
+  const [reviewId, setReviewId] = useState('')
   const [skip, setSkip] = useState(0)
   const [reload, setReload] = useState(0)
   const [state, setState] = useState({ loading: true })
@@ -172,14 +145,14 @@ function Archive({ plantId, refresh, reviewMode }) {
     return () => controller.abort()
   }, [plantId, skip, reload, refresh])
   return <section className="card" aria-label="보관된 PDF 보고서">
-    <div className="report-row"><h2 className="card-title">{reviewMode ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2><button className="icon-btn" onClick={() => { setSkip(0); setReload((v) => v + 1) }}><RefreshCw size={14} /> 보관 목록 새로고침</button></div>
-    {reviewMode && <p className="workflow-next">각 파일의 승인 상태를 확인하고 <b>‘보고서 검토·서명’</b>을 누르세요. PDF 확인과 승인·반려 입력 화면이 열립니다.</p>}
+    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2><button className="icon-btn" onClick={() => { setSkip(0); setReload((v) => v + 1) }}><RefreshCw size={14} /> 보관 목록 새로고침</button></div>
+    {reviewMode && hasPermission('report:approve') && <p className="workflow-next">각 파일의 승인 상태를 확인하고 <b>‘보고서 검토·서명’</b>을 누르세요. PDF 확인과 승인·반려 입력 화면이 열립니다.</p>}
     <p className="text-muted">선택한 발전소의 전체 기간 보고서입니다. 생성된 PDF는 생성 당시 내용을 유지합니다.</p>
     {state.loading ? <p role="status">보관 목록을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} retry={() => setReload((v) => v + 1)} /> : <>
-      {!state.data.items.length ? <p>보관된 보고서가 없습니다.</p> : <ul className="report-archives">{state.data.items.map((report) => <li key={report.report_id}>
-        <div><strong>{report.period}</strong><p className="report-copy">{report.file_name}</p><p className="text-muted">발행 {time(report.issued_at)}</p></div><Download report={report} /><ReportApproval reportId={report.report_id} report={report} />
+      {!state.data.items.length ? <p>보관된 보고서가 없습니다.</p> : <ul className="report-archives">{state.data.items.filter(r => !reviewId || r.report_id === reviewId).map((report) => <li key={report.report_id}>
+        <div><strong>{report.period}</strong><p className="report-copy">{report.file_name}</p><p className="text-muted">발행 {time(report.issued_at)}</p></div><Download report={report} /><ReportApproval reportId={report.report_id} report={report} open={reviewId === report.report_id} onOpenChange={open => setReviewId(open ? report.report_id : '')} />
       </li>)}</ul>}
-      {state.data.total > 20 && <div className="report-row"><button className="icon-btn" disabled={!skip} onClick={() => setSkip(Math.max(0, skip - 20))}>이전</button><span>{Math.floor(skip / 20) + 1} / {Math.ceil(state.data.total / 20)} 페이지 · 총 {state.data.total}건</span><button className="icon-btn" disabled={skip + 20 >= state.data.total} onClick={() => setSkip(skip + 20)}>다음</button></div>}
+      {!reviewId && state.data.total > 20 && <div className="report-row"><button className="icon-btn" disabled={!skip} onClick={() => setSkip(Math.max(0, skip - 20))}>이전</button><span>{Math.floor(skip / 20) + 1} / {Math.ceil(state.data.total / 20)} 페이지 · 총 {state.data.total}건</span><button className="icon-btn" disabled={skip + 20 >= state.data.total} onClick={() => setSkip(skip + 20)}>다음</button></div>}
     </>}
   </section>
 }
@@ -229,15 +202,16 @@ function Workspace({ initialPlantId, initialFrom, initialTo, planId, reviewMode 
       </form>}
     </section>
     {!reviewMode && (query ? <ReportPreview key={`${query.plant_id}:${query.from_date}:${query.to_date}:${version}`} query={query} onBusy={setBusy} onGenerated={() => setArchiveVersion((v) => v + 1)} /> : plantId && <p className="report-message">조건을 선택한 뒤 ‘보고서 조회’를 눌러 주세요.</p>)}
-    {plantId && <Archive key={`${plantId}:${archiveVersion}`} plantId={plantId} refresh={archiveVersion} reviewMode={reviewMode} />}
+    {!reviewMode && plantId && <Link className="icon-btn" to={workflowPath('/compliance-report', { plantId, planId, review: true })}>보관 보고서 검토·다운로드</Link>}
+    {reviewMode && plantId && <Archive key={`${plantId}:${archiveVersion}`} plantId={plantId} refresh={archiveVersion} reviewMode={reviewMode} />}
   </>
 }
 export default function ReportCenterView() {
   const { user, plantId, hasPermission } = useApp()
   const [params] = useSearchParams()
-  const reviewMode = hasPermission('report:approve') && params.get('review') === '1'
+  const reviewMode = params.get('review') === '1' || (hasPermission('report:approve') && !params.has('from') && !params.has('to'))
   return <div className="view stack report-center">
-    <div><div className="view-title"><FileCheck2 size={20} /> {reviewMode ? '보고서 검토·서명' : '영농이행 리포트 센터'}</div><div className="view-sub">{reviewMode ? '보관된 PDF 보고서를 선택해 내용을 검토하고 승인·반려 및 서명 기록을 남깁니다.' : '발전소별 계획·평가·활동 증빙을 조회하고 PDF 보고서를 생성합니다.'}</div></div>
+    <div><div className="view-title"><FileCheck2 size={20} /> {reviewMode ? hasPermission('report:approve') ? '보고서 검토·서명' : '보고서 보관함' : '영농이행 리포트 센터'}</div><div className="view-sub">{reviewMode ? '보관된 PDF의 원문과 검토·서명 기록을 확인합니다.' : '발전소별 계획·평가·활동 증빙을 조회하고 PDF 보고서를 생성합니다.'}</div></div>
     {user?.source === 'api' ? <Workspace key={`${user.email}:${params}`} initialPlantId={params.get('plant') || plantId} initialFrom={params.get('from')} initialTo={params.get('to')} planId={params.get('plan')} reviewMode={reviewMode} /> : <div className="card">실제 계정으로 로그인하면 담당 발전소의 보고서를 조회할 수 있습니다.</div>}
   </div>
 }
