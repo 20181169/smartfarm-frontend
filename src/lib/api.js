@@ -692,6 +692,10 @@ export const apiMatchActivity = (id, body) => request(`/farming-plans/${encodeUR
 // No new API contract: join scoped plans with their existing server-owned links.
 export async function apiWorkflowContext(plantId, signal) {
   const plans = await apiFarmingPlans(plantId, signal)
+  return { plans, matches: await apiMatchesForPlans(plans, signal) }
+}
+
+export async function apiMatchesForPlans(plans, signal) {
   const matches = []
   for (let i = 0; i < plans.length; i += 5) {
     signal?.throwIfAborted()
@@ -700,7 +704,7 @@ export async function apiWorkflowContext(plantId, signal) {
     ))
     matches.push(...batch.flat())
   }
-  return { plans, matches }
+  return matches
 }
 export async function apiEvidenceUsage(plantId, signal) {
   const activities = await apiFarmingActivities(plantId, signal)

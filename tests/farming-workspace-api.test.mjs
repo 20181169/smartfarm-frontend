@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { guideForm, guideTaskDates, planSubmissionPayload, usableWorkspaceEvidence } from '../src/lib/farmingWorkspace.js'
+import { findDuplicateEvidence, guideForm, guideTaskDates, planSubmissionPayload, usableWorkspaceEvidence } from '../src/lib/farmingWorkspace.js'
+
+test('duplicate evidence groups require identical source bytes and retain selection order', async () => {
+  const files = new Map([['a', new Blob(['one'])], ['b', new Blob(['two'])], ['c', new Blob(['one'])], ['d', new Blob(['two'])]])
+  const groups = await findDuplicateEvidence(['b', 'missing', 'a', 'c', 'd'], files, new AbortController().signal)
+  assert.deepEqual(groups, [[1, 5], [3, 4]])
+})
 const guide = { crop_name: '벼', current_version: { guide_version_id: 'version1', version_number: 1, tasks: [
   { task_id: 'task1', activity_type: 'sowing', title: '파종', description: '작업 안내', start_month: 2, end_month: 2, display_order: 1 },
   { task_id: 'task2', activity_type: 'harvesting', title: '수확', description: '수확 안내', start_month: 10, end_month: 11, display_order: 2 },

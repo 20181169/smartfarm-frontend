@@ -3,18 +3,46 @@ import { workflowError, workflowStates, workflowTime } from '../lib/workflow'
 import './Workflow.css'
 
 // Callers provide stable query keys; aborted or older requests never replace a new selection.
-export function useWorkflowQuery(load, keys, keepPrevious = false) {
+export function useWorkflowQuery(load, keys, keepPrevious = false, { pollWhileVisible = false } = {}) {
   const [state, setState] = useState({ loading: true })
   const [version, setVersion] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    let timer, pending = false, previousData
     setState(previous => keepPrevious ? { data: previous.data, loading: true } : { loading: true })
-    Promise.resolve().then(() => load(controller.signal)).then(data => {
-      if (!controller.signal.aborted) setState({ data })
-    }).catch(e => { if (!controller.signal.aborted) setState(previous => ({ ...(keepPrevious ? { data: previous.data } : {}), error: workflowError(e) })) })
-    return () => controller.abort()
+    async function refresh() {
+      if (pending || controller.signal.aborted) return
+      clearTimeout(timer)
+      pending = true
+      try {
+        const data = await load(controller.signal, previousData)
+        if (!controller.signal.aborted) {
+          previousData = data
+          setState({ data })
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          const retain = keepPrevious && ![401, 403, 404].includes(e.status)
+          setState(previous => ({ data: retain ? previous.data : undefined, error: workflowError(e) }))
+        }
+      } finally {
+        pending = false
+        if (pollWhileVisible && !controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, 5000)
+      }
+    }
+    function visibilityChanged() {
+      if (document.hidden) clearTimeout(timer)
+      else refresh()
+    }
+    refresh()
+    if (pollWhileVisible) document.addEventListener('visibilitychange', visibilityChanged)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visibilityChanged)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...keys, version])
+  }, [...keys, version, pollWhileVisible])
   return { ...state, reload: () => setVersion(v => v + 1) }
 }
 export function useWorkflowMutation() {

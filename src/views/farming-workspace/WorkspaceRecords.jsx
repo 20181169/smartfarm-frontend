@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { apiAvailableEvidence, apiCreateActivity, apiResubmitActivity, apiFarmingActivity, apiActivityReviews, apiReviewActivity, apiFarmingPlan, apiPlanMatches, apiMatchActivity } from '../../lib/api'
+import { useEffect, useState } from 'react'
+import { apiAvailableEvidence, apiCreateActivity, apiResubmitActivity, apiFarmingActivity, apiActivityReviews, apiReviewActivity, apiFarmingPlan, apiPlanMatches, apiMatchesForPlans, apiMatchActivity } from '../../lib/api'
 import { activityPayload, activityStartFromEvidence, planActivityIssues, workflowDate } from '../../lib/workflow'
 import { confirmActivityAndLink } from '../../lib/activityReview'
 import { QueryStatus, MutationStatus, ReviewHistory, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
 import { EvidenceDetail } from './WorkspaceGallery'
 import { Field, STATUS, EvidencePhoto, dateTime, button } from './WorkspaceShared'
 import WorkspaceAssessment from './WorkspaceAssessment'
+import EvidenceDuplicateNotice from './EvidenceDuplicateNotice'
 
 const api = { getActivity: apiFarmingActivity, getPlan: apiFarmingPlan, getMatches: apiPlanMatches, confirm: apiReviewActivity, link: apiMatchActivity }
 function RecordForm({ workspace: w }) {
@@ -39,7 +40,11 @@ function RecordForm({ workspace: w }) {
       {available.data && w.selection.filter(id => !available.data.some(p => p.analysis_id === id)).map(id => <button key={id} type="button" className={button()} onClick={() => w.setSelection(ids => ids.filter(value => value !== id))}>사용할 수 없는 사진 제외 · {id}</button>)}
       {startedAt && <p>활동 시작일 {workflowDate(startedAt)} · 선택한 사진 중 가장 이른 촬영일 또는 분석일 기준</p>}
       {planIssues.length > 0 && <p role="alert">{planIssues.join(' · ')}</p>}
-      <div className="fw-thumbnails">{w.selection.map(id => <EvidencePhoto id={id} key={id} />)}</div>
+      <div className="fw-thumbnails">{w.selection.map((id, index) => <figure key={id}>
+        <EvidencePhoto id={id} />
+        <figcaption><button type="button" className={button()} onClick={() => w.setSelection(ids => ids.filter(value => value !== id))}>사진 {index + 1} 제외</button></figcaption>
+      </figure>)}</div>
+      <EvidenceDuplicateNotice ids={w.selection} />
       <div className="fw-actions"><button type="button" className={button()} onClick={() => w.navigate({ tab: 'gallery', plan: w.planId })}>갤러리에서 사진 선택</button><button type="submit" className={button(true)} disabled={!w.selection.length || !w.plan || !!planIssues.length || photos.some(p => !p)}>{w.editing ? '보완 후 다시 제출' : '수행 기록 제출'}</button><button type="button" className={button()} onClick={() => { w.clearDraft(); w.navigate({ view: null }) }}>작성 취소</button></div>
     </fieldset></form>{error && <p className="fw-error" role="alert">{error}</p>}<MutationStatus state={mutation} />
   </section>
@@ -50,16 +55,34 @@ function RecordDetail({ id, workspace: w }) {
     const data = await apiFarmingActivity(id, signal)
     if (data.plant_id !== w.plantId) throw new Error('현재 발전소의 수행 기록이 아닙니다.')
     return data
-  }, [id, w.version])
-  const reviews = useWorkflowQuery(signal => apiActivityReviews(id, signal), [id, w.version])
+  }, [id, w.version], true, { pollWhileVisible: true })
+  const activity = state.data
+  const reviews = useWorkflowQuery(signal => apiActivityReviews(id, signal), [id, w.version, activity?.status, activity?.updated_at], true)
   const [target, setTarget] = useState(''), [correcting, setCorrecting] = useState(false)
   const [decision, setDecision] = useState(''), [comment, setComment] = useState(''), [evidence, setEvidence] = useState('')
   const mutation = useWorkflowMutation()
-  const activity = state.data, matches = w.context.data?.matches.filter(m => m.event_id === id) || []
+  const candidates = activity ? (w.plans.data || []).filter(plan => !planActivityIssues(plan, activity).length) : []
+  const canReadLinks = w.hasPermission('farming_match:read') && w.hasPermission('farming_plan:read')
+  const knownLinks = w.context.data?.matches.filter(m => m.event_id === id) || []
+  const relevantPlans = new Map(candidates.map(plan => [plan.plan_id, plan]))
+  for (const match of knownLinks) relevantPlans.set(match.plan_id, match.plan)
+  const links = useWorkflowQuery(async (signal, previous) => {
+    if (!activity || !canReadLinks) return []
+    // Confirmation and linking are separate commits. After a link is found, only
+    // recheck its plan instead of scanning the plant on every refresh.
+    const plans = previous?.length ? previous.map(m => m.plan) : [...relevantPlans.values()]
+    return (await apiMatchesForPlans(plans, signal)).filter(m => m.event_id === id)
+  }, [id, activity?.status, activity?.updated_at, [...relevantPlans.keys()].join(','), canReadLinks, w.version], true,
+  { pollWhileVisible: canReadLinks && activity?.status === 'confirmed' })
+  const matches = links.data ?? knownLinks
+  useEffect(() => {
+    setDecision('')
+    setCorrecting(false)
+    setTarget('')
+  }, [activity?.status, activity?.updated_at])
   const canReview = w.hasPermission('farming_activity:review') && activity?.status === 'draft'
   const canLink = w.hasPermission('farming_match:update') && w.hasPermission('farming_match:read') && activity?.status === 'confirmed' && !!w.context.data && !matches.length
   const canCorrect = w.hasPermission('farming_activity:review') && activity?.status === 'confirmed'
-  const candidates = activity ? (w.plans.data || []).filter(plan => !planActivityIssues(plan, activity).length) : []
   const [revisionTarget, setRevisionTarget] = useState('')
   const scheduled = (w.plans.data || []).filter(p => p.status === 'scheduled')
   const revisionPlan = revisionTarget || matches[0]?.plan_id || (candidates.length === 1 ? candidates[0].plan_id : '')
@@ -82,9 +105,15 @@ function RecordDetail({ id, workspace: w }) {
     <EvidenceDetail key={evidence} id={evidence} workspace={w} />
   </section>
   return <section className="fw-panel" aria-label="운영 수행 기록 상세"><QueryStatus state={state} />{activity && <>
-    <div className="fw-panel-head"><h2>{activity.title}</h2><span className="fw-tag">{STATUS[activity.status] || activity.status}</span></div><p>{dateTime(activity.started_at)}</p><p className="fw-prewrap">{activity.description}</p><p>연결된 계획: {matches.map(m => m.plan.title).join(', ') || (w.context.loading ? '조회 중…' : '미연결')}</p>
-    {w.hasPermission('vision:read') ? <div className="fw-gallery">{activity.evidence.map(p => <article className="fw-photo-card" key={p.analysis_id}><button className="fw-photo-open" onClick={() => setEvidence(p.analysis_id)}><EvidencePhoto id={p.analysis_id} /></button><div className="fw-photo-body"><p>{STATUS[p.vision_status] || p.vision_status} · {dateTime(p.evidence_at)}</p><button className={button()} onClick={() => setEvidence(p.analysis_id)}>이 사진 검토·이력</button></div></article>)}</div> : <p>사진을 확인하려면 증빙 조회 권한이 필요합니다.</p>}
+    <div className="fw-panel-head"><h2>{activity.title}</h2><span className="fw-tag">{STATUS[activity.status] || activity.status}</span></div><p>{dateTime(activity.started_at)}</p><p className="fw-prewrap">{activity.description}</p><p>연결된 계획: {matches.map(m => m.plan.title).join(', ') || (w.context.loading || links.loading ? '조회 중…' : links.error ? '확인 필요' : '미연결')}</p>
+    {links.error && <QueryStatus state={links} />}
+    {w.hasPermission('vision:read') ? <>
+      <div className="fw-gallery">{activity.evidence.map((p, index) => <article className="fw-photo-card" key={p.analysis_id}><button className="fw-photo-open" aria-label={`사진 ${index + 1} 상세`} onClick={() => setEvidence(p.analysis_id)}><EvidencePhoto id={p.analysis_id} /></button><div className="fw-photo-body"><p>사진 {index + 1} · {STATUS[p.vision_status] || p.vision_status} · {dateTime(p.evidence_at)}</p><button className={button()} onClick={() => setEvidence(p.analysis_id)}>이 사진 검토·이력</button></div></article>)}</div>
+      <EvidenceDuplicateNotice ids={activity.evidence.map(p => p.analysis_id)} />
+    </> : <p>사진을 확인하려면 증빙 조회 권한이 필요합니다.</p>}
     <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
+    {activity.status === 'draft' && activity.updated_at && reviews.data?.some(r => r.new_status === 'cancelled') &&
+      <p>보완 후 검토 대기 · 최근 수정 {dateTime(activity.updated_at)}</p>}
     {activity.status === 'cancelled' && w.hasPermission('farming_activity:update') && <>
       <Field label="보완할 작업 계획"><select value={revisionPlan} onChange={e => setRevisionTarget(e.target.value)}><option value="">계획 선택</option>{scheduled.map(p => <option key={p.plan_id} value={p.plan_id}>{p.title}</option>)}</select></Field>
       <button className={button(true)} disabled={!revisionPlan} onClick={() => {
@@ -103,7 +132,7 @@ function RecordDetail({ id, workspace: w }) {
       </select></Field>}
       {correcting && <p>이 활동은 반려 상태가 됩니다. 담당자가 보완해 재제출하면 다시 검토하고 계획에 연결하세요.</p>}
       <Field label="수행 기록 검토 의견"><textarea maxLength={2000} rows={3} required={returning} value={comment} onChange={e => setComment(e.target.value)} /></Field>
-      <button className={button(true)} disabled={!canSave || w.context.loading || !!w.context.error}>{correcting ? '사유를 기록하고 확정 취소' : canReview ? '수행 기록 검토 저장' : '계획 연결 다시 시도'}</button>
+      <button className={button(true)} disabled={!canSave || !!state.error || links.loading || !!links.error || w.context.loading || !!w.context.error}>{correcting ? '사유를 기록하고 확정 취소' : canReview ? '수행 기록 검토 저장' : '계획 연결 다시 시도'}</button>
     </fieldset></form>}
     <MutationStatus state={mutation} />{matches[0] && activity.status === 'confirmed' && <button className={button()} onClick={() => w.navigate({ tab: 'reports', view: 'prepare', plan: matches[0].plan_id })}>보고서로 이어가기</button>}
   </>}</section>

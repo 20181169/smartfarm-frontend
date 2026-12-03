@@ -31,8 +31,10 @@ function LiveWorkspace() {
   }, [])
   const plans = useWorkflowQuery(signal => hasPermission('farming_plan:read') ? apiFarmingPlans(plantId, signal) : Promise.resolve([]), [plantId, version], true)
   const submissions = useWorkflowQuery(signal => hasPermission('farming_plan:read') ? apiPlanSubmissions(plantId, signal) : Promise.resolve([]), [plantId, version], true)
-  const events = useWorkflowQuery(signal => hasPermission('farming_activity:read') ? apiFarmingActivities(plantId, signal) : Promise.resolve([]), [plantId, version, tab], true)
-  const context = useWorkflowQuery(signal => tab === 'records' && view !== 'write' && view !== 'assess' && hasPermission('farming_plan:read') && hasPermission('farming_match:read') ? apiWorkflowContext(plantId, signal) : Promise.resolve({ plans: [], matches: [] }), [plantId, version, tab, view], true)
+  const recordsList = tab === 'records' && !view && !params.has('activity')
+  const events = useWorkflowQuery(signal => hasPermission('farming_activity:read') ? apiFarmingActivities(plantId, signal) : Promise.resolve([]), [plantId, version, tab], true,
+    { pollWhileVisible: recordsList && hasPermission('farming_activity:read') })
+  const context = useWorkflowQuery(signal => tab === 'records' && view !== 'write' && view !== 'assess' && hasPermission('farming_plan:read') && hasPermission('farming_match:read') ? apiWorkflowContext(plantId, signal) : Promise.resolve({ plans: [], matches: [] }), [plantId, version, tab, view, recordsList], true)
   const evidenceActive = (tab === 'gallery' || tab === 'records' && view === 'write')
   const usage = useWorkflowQuery(signal => evidenceActive && hasPermission('farming_activity:read') ? apiEvidenceUsage(plantId, signal) : Promise.resolve(new Map()), [plantId, version, evidenceActive])
   const planId = params.get('plan') || submissions.data?.[0]?.plans?.[0]?.plan_id || plans.data?.[0]?.plan_id || ''

@@ -100,6 +100,7 @@
 .fw-report-layout { grid-template-columns: minmax(240px, .65fr) minmax(0, 1.8fr); }
 .fw-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fw-thumbnails { display: flex; gap: 8px; flex-wrap: wrap; }
+.fw-thumbnails figure { margin: 0; }
 .fw-thumbnails img { width: 90px; height: 66px; object-fit: cover; border-radius: 6px; border: 1px solid #dfe6e9; }
 .fw-no-photo { background: #f4f7f8; border: 1px dashed #cdd8df; padding: 35px 10px; text-align: center; color: #74858e; font-size: 12px; }
 .fw-count { color: #577e6c; padding-left: 8px; }

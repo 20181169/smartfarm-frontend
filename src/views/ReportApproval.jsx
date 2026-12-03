@@ -31,7 +31,7 @@ export default function ReportApproval({ reportId, report = {}, onOpenPlan, open
   const [localOpen, setLocalOpen] = useState(false)
   const open = controlledOpen ?? localOpen
   const setOpen = onOpenChange || setLocalOpen
-  const state = useWorkflowQuery(signal => apiReportApproval(reportId, signal), [reportId, refreshKey], true)
+  const state = useWorkflowQuery(signal => apiReportApproval(reportId, signal), [reportId, refreshKey], true, { pollWhileVisible: open })
   const latest = state.data?.latest
   return <div className="report-approval-detail">
     <div className="workflow-actions" role="group" aria-label="보고서 승인 상태"><span className={`badge ${latest?.decision === 'approved' ? 'badge-active' : 'badge-neutral'}`}>{state.loading ? '승인 상태 조회 중…' : state.error ? '승인 상태 확인 필요' : latest ? workflowStates[latest.decision] : '승인 대기'}</span>{latest && <small>{latest.reviewer_name} · {workflowTime(latest.signed_at)}</small>}</div>
@@ -53,6 +53,7 @@ function ApprovalPanel({ report, state, onOpenPlan }) {
     mutation.run(() => apiApproveReport(report.report_id, { decision, comment: comment.trim() || null }), () => { setDecision(''); setComment(''); state.reload() })
   }
   const latest = state.data?.latest
+  useEffect(() => { setDecision('') }, [latest?.approval_id])
   return <section ref={panel} aria-label="보고서 승인 및 서명" className="stack workflow-review-panel" style={{ marginTop: 16 }}>
     <div className="workflow-actions"><h3>보고서 승인 · 서명</h3><button className="icon-btn" disabled={mutation.busy} onClick={state.reload}>승인 이력 새로고침</button></div>
     <div className="workflow-plan-context"><div><span className="workflow-eyebrow">이번에 검토하는 보관 보고서</span><strong>{report.period || '기간 확인 필요'}</strong><p>{report.file_name || report.report_id}</p><small>발행 {workflowTime(report.issued_at)}</small></div></div>

@@ -24,7 +24,7 @@ function ReportArchive({ workspace: w, reviewId, created }) {
     if (!reviewId) return apiReportArchive(w.plantId, skip, signal)
     const item = await apiArchivedReport(w.plantId, reviewId, signal)
     return { items: [item] }
-  }, [w.plantId, skip, reviewId, w.version], true)
+  }, [w.plantId, skip, reviewId, w.version], true, { pollWhileVisible: !reviewId })
   const showList = () => w.navigate({ report: null })
   const rows = archive.data?.items || []
   return <section className="fw-panel" aria-label="운영 보고서 보관함">

@@ -22,9 +22,13 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
   }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) })
+  const reviewerBrowser = process.env.INSPECTOR_BROWSER_EXECUTABLE
+    ? await chromium.launch({ headless: true, executablePath: process.env.INSPECTOR_BROWSER_EXECUTABLE })
+    : browser
   const sessions = [], writes = [], results = []
   async function session(role) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } }), page = await context.newPage(), errors = []
+    const roleBrowser = role === 'INSPECTOR' ? reviewerBrowser : browser
+    const context = await roleBrowser.newContext({ viewport: { width: 1440, height: 1100 } }), page = await context.newPage(), errors = []
     sessions.push(context); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(role => {
       localStorage.setItem('dongyang_token', role)
@@ -150,10 +154,19 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
     assert.equal(await ip.getByLabel('시연 역할', { exact: true }).count(), 0)
     for (const id of ['a1', 'a2']) { await ip.getByRole('button', { name: `사진 ${id} 상세`, exact: true }).click(); await ip.getByLabel('사진 검토 결과', { exact: true }).selectOption('confirmed'); await ip.getByLabel('사진 검토 의견', { exact: true }).fill('작업 사진 확인'); await ip.getByRole('button', { name: '사진 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 사진 상세', exact: true }).getByRole('heading', { name: '사진 상세 · 확정', exact: true }).waitFor(); await ip.getByRole('button', { name: '사진 목록으로' }).click() }
     await p.getByRole('button', { name: '사진 목록 새로고침', exact: true }).click(); await p.getByLabel('운영 증빙 a1', { exact: true }).check(); await p.getByLabel('운영 증빙 a2', { exact: true }).check(); await p.getByRole('button', { name: '수행 내용 작성', exact: true }).click()
+    await p.getByText(/사진 1·2번은 원본이 같습니다/).waitFor()
     await p.getByLabel('수행 내용', { exact: true }).fill('사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.getByRole('button', { name: '갤러리에서 사진 선택' }).click(); await p.getByRole('button', { name: '수행 내용 작성' }).click(); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).waitFor(); assert.equal(await p.getByLabel('수행 내용', { exact: true }).inputValue(), '사진 두 장을 묶어 작업 내용을 제출합니다.'); await p.getByRole('button', { name: '수행 기록 제출', exact: true }).click(); await p.getByRole('region', { name: '운영 수행 기록 상세', exact: true }).waitFor(); assert.equal(store.events[0].evidence.length, 2); op.check()
     await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과', { exact: true }).selectOption('cancelled'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('작업 내용을 보완해 주세요.'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).locator('.fw-panel-head .fw-tag').filter({ hasText: '반려' }).waitFor(); assert.equal(store.events[0].status, 'cancelled')
-    await p.reload(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).click(); await p.getByLabel('수행 내용', { exact: true }).fill('작업 내용을 상세히 보완했습니다.'); await p.getByRole('button', { name: '보완 후 다시 제출', exact: true }).click(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).waitFor({ state: 'hidden' }); assert.equal(store.events.length, 1); assert.equal(store.events[0].status, 'draft')
-    await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과').selectOption('confirmed'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('보완 내용 확인'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).waitFor(); const confirmations = writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length; await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor(); assert.equal(writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length, confirmations); inspector.check()
+    await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).click(); await p.getByLabel('수행 내용', { exact: true }).fill('작업 내용을 상세히 보완했습니다.'); await p.getByRole('button', { name: '보완 후 다시 제출', exact: true }).click(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).waitFor({ state: 'hidden' }); assert.equal(store.events.length, 1); assert.equal(store.events[0].status, 'draft')
+    await ip.getByText('작업 내용을 상세히 보완했습니다.', { exact: true }).waitFor()
+    await ip.getByLabel('수행 기록 검토 결과').selectOption('confirmed')
+    await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('보완 내용 확인')
+    // Observe another refresh in the open editor without moving focus or reloading.
+    await ip.waitForResponse(r => r.url().endsWith('/farming-activities/event1') && r.request().method() === 'GET')
+    assert.equal(await ip.getByLabel('수행 기록 검토 의견').inputValue(), '보완 내용 확인')
+    assert.equal(await ip.getByLabel('수행 기록 검토 결과').inputValue(), 'confirmed')
+    await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).waitFor(); const confirmations = writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length; await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor(); assert.equal(writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length, confirmations); inspector.check()
+    await p.getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor()
     await inspector.go('reports')
     await ip.getByText('보관된 보고서가 없습니다.', { exact: true }).waitFor()
     await op.go('reports')
@@ -171,8 +184,9 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
     // Open a newly issued report from the already-open, previously empty inspector archive.
     await ip.goto(base + '/#/farming-workspace?tab=reports&plan=plan1&report=report1')
     await ip.getByRole('button', { name: '승인 대상 PDF 미리보기', exact: true }).click(); await ip.getByTitle('승인 대상 PDF: 2026-11-01 ~ 2026-11-30').waitFor(); await ip.getByLabel('보고서 최종 검토 의견', { exact: true }).fill('보고서 확인'); await ip.getByRole('button', { name: '보고서 승인', exact: true }).click(); await ip.getByRole('button', { name: '승인 확정', exact: true }).click(); await ip.getByText('승인 완료 · 검수 담당자 / INSPECTOR', { exact: true }).waitFor(); inspector.check()
-    await op.go('reports'); const download = p.waitForEvent('download'); await p.getByRole('button', { name: 'PDF 다운로드', exact: true }).click(); assert.equal((await download).suggestedFilename(), 'workflow-report.pdf')
-    await p.getByRole('button', { name: '승인 · 서명 확인' }).click()
+    await p.getByRole('button', { name: '승인 기록 포함 PDF 다운로드', exact: true }).waitFor(); const download = p.waitForEvent('download'); await p.getByRole('button', { name: 'PDF 다운로드', exact: true }).click(); assert.equal((await download).suggestedFilename(), 'workflow-report.pdf')
+    assert.equal(await p.getByRole('button', { name: '보고서 승인', exact: true }).count(), 0)
+    results.push('operator and inspector see returns, resubmission, linked plan and signed download on already-open pages; polling preserves review input')
     const receiptPromise = p.waitForEvent('download')
     await p.getByRole('button', { name: '승인 기록 포함 PDF 다운로드' }).click()
     const receipt = await receiptPromise
@@ -246,5 +260,9 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
       }
     }
     throw error
-  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)) }
+  } finally {
+    if (reviewerBrowser !== browser) await reviewerBrowser.close()
+    await browser.close()
+    await new Promise(resolve => server.close(resolve))
+  }
 })().catch(e => { console.error(e); process.exitCode = 1 })

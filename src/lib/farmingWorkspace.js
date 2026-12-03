@@ -38,3 +38,27 @@ export function planSubmissionPayload(form, guide, plantId) {
 export function usableWorkspaceEvidence(rows, usage, plantId, ownEventId) {
   return rows.filter(row => row.plant_id === plantId && row.status === 'confirmed' && (!usage.has(row.analysis_id) || usage.get(row.analysis_id).event_id === ownEventId))
 }
+
+// Analysis IDs identify analyses, so compare the actual originals. Size is
+// only a prefilter; equal-sized but different files must remain distinct.
+export async function findDuplicateEvidence(ids, originals, signal) {
+  const bySize = new Map()
+  for (const [index, id] of ids.entries()) {
+    const blob = originals.get(id)
+    if (!blob) continue
+    const groups = bySize.get(blob.size) || []
+    let identical
+    if (groups.length) {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      for (const group of groups) {
+        signal.throwIfAborted()
+        const other = new Uint8Array(await group.blob.arrayBuffer())
+        if (bytes.every((b, i) => b === other[i])) { identical = group; break }
+      }
+    }
+    if (identical) identical.positions.push(index + 1)
+    else groups.push({ blob, positions: [index + 1] })
+    bySize.set(blob.size, groups)
+  }
+  return [...bySize.values()].flat().map(g => g.positions).filter(positions => positions.length > 1)
+}
