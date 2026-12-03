@@ -49,7 +49,15 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
       }
       if (api === '/farming-plan-submissions') return list(store.submissions)
       if (api === '/farming-plans') return list(store.plans)
-      if (/^\/farming-plans\/plan\d+$/.test(api)) return json(store.plans.find(p => p.plan_id === api.split('/').pop()))
+      if (/^\/farming-plans\/plan\d+$/.test(api)) {
+        const plan = store.plans.find(p => p.plan_id === api.split('/').pop())
+        if (method === 'PATCH') {
+          assert.equal(role, 'PLANT_OPERATOR')
+          assert.equal(body.plan_granularity, 'period')
+          Object.assign(plan, body)
+        }
+        return json(plan)
+      }
       if (api.endsWith('/matches')) {
         const planId = api.split('/')[2]
         if (method === 'POST') { if (store.failMatch) { store.failMatch = false; return json({ message: '연결 일시 실패' }, 503) } const event = store.events.find(e => e.event_id === body.event_id); store.matches.push({ match_id: 'm1', plan_id: planId, event_id: body.event_id, event_title: event.title, event_status: event.status, event_started_at: event.started_at, activity_type: event.activity_type }); return json(store.matches.at(-1), 201) }
@@ -76,6 +84,7 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
       if (api === '/farming-plans/reports/data') return json({ plant, total_plans: store.plans.length, summary: {}, activity_summary: { confirmed_event_count: store.matches.length }, plans: store.plans.map(p => ({ ...p, matched_events: store.events.filter(e => store.matches.some(m => m.plan_id === p.plan_id && m.event_id === e.event_id)) })) })
       if (api === '/farming-plans/reports/generate') { const item = { report_id: 'report1', plant_id: 'p1', file_name: 'workflow-report.pdf', period: '2026-11-01 ~ 2026-11-30', issued_at: at }; store.reports.push(item); return json(item, 201) }
       if (api === '/farming-plans/reports/archive') return list(store.reports)
+      if (api === '/farming-plans/reports/archive/report1') return json(store.reports.find(r => r.report_id === 'report1'))
       if (api.endsWith('/download')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: originalBytes })
       if (api.endsWith('/approval')) { if (method === 'POST') { assert.equal(role, 'INSPECTOR'); const item = { ...body, approval_id: 'approval1', reviewer_name: '검수 담당자', reviewer_role_name: role, signed_at: at }; store.approvals.unshift(item); return json(item, 201) } return json({ latest: store.approvals[0] || null, items: store.approvals, total: store.approvals.length }) }
       if (api === '/devices' && method === 'POST') { const item = { ...body, device_id: 'camera1' }; store.devices.push(item); return json(item, 201) }
@@ -102,6 +111,26 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
     assert.equal(await p.getByLabel('사용 장비', { exact: true }).inputValue(), '트랙터 1대')
     await p.getByRole('button', { name: '가이드 일정으로 영농계획 등록', exact: true }).click()
     await p.getByLabel('작업 계획 선택', { exact: true }).waitFor(); assert.equal(store.submissions.length, 1); assert.equal(store.plans.length, 2); op.check()
+    // A pre-existing monthly plan must explicitly change granularity to cross a month boundary.
+    store.plans[1].plan_granularity = 'month'
+    await op.go('plan')
+    await p.getByLabel('작업 계획 선택', { exact: true }).selectOption('plan2')
+    await p.getByRole('button', { name: '작업 계획 수정', exact: true }).click()
+    assert.equal(await p.getByLabel('계획 단위', { exact: true }).inputValue(), 'month')
+    assert.equal(await p.getByLabel('작업 종료일', { exact: true }).count(), 0)
+    await p.getByLabel('기준일', { exact: true }).fill('2026-12-15')
+    await p.getByText('저장할 작업 기간 2026-12-01 ~ 2026-12-31', { exact: true }).waitFor()
+    await p.getByLabel('계획 단위', { exact: true }).selectOption('period')
+    await p.getByLabel('작업 종료일', { exact: true }).fill('2027-01-03')
+    await p.getByText('저장할 작업 기간 2026-12-01 ~ 2027-01-03', { exact: true }).waitFor()
+    await p.getByRole('button', { name: '작업 계획 저장', exact: true }).click()
+    await p.getByLabel('작업 계획 선택', { exact: true }).waitFor()
+    await p.reload()
+    await p.getByRole('button', { name: '작업 계획 수정', exact: true }).click()
+    assert.equal(await p.getByLabel('계획 단위', { exact: true }).inputValue(), 'period')
+    assert.equal(await p.getByLabel('작업 종료일', { exact: true }).inputValue(), '2027-01-03')
+    await p.getByRole('button', { name: '수정 닫기', exact: true }).click()
+    await p.getByLabel('작업 계획 선택', { exact: true }).selectOption('plan1')
     await p.getByRole('button', { name: '새 연간계획 작성', exact: true }).click()
     await p.getByRole('form', { name: '운영 연간계획 작성' }).waitFor()
     assert.equal(await p.getByLabel('작업 계획 선택', { exact: true }).count(), 0)
@@ -125,8 +154,23 @@ const analysis = id => ({ analysis_id: id, plant_id: 'p1', camera_id: null, sour
     await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과', { exact: true }).selectOption('cancelled'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('작업 내용을 보완해 주세요.'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).locator('.fw-panel-head .fw-tag').filter({ hasText: '반려' }).waitFor(); assert.equal(store.events[0].status, 'cancelled')
     await p.reload(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).click(); await p.getByLabel('수행 내용', { exact: true }).fill('작업 내용을 상세히 보완했습니다.'); await p.getByRole('button', { name: '보완 후 다시 제출', exact: true }).click(); await p.getByRole('button', { name: '수행 기록 보완·재제출', exact: true }).waitFor({ state: 'hidden' }); assert.equal(store.events.length, 1); assert.equal(store.events[0].status, 'draft')
     await inspector.go('records'); await ip.getByRole('button', { name: '수행 기록 상세·검토', exact: true }).click(); await ip.getByLabel('수행 기록 검토 결과').selectOption('confirmed'); await ip.getByLabel('수행 기록 검토 의견', { exact: true }).fill('보완 내용 확인'); await ip.getByRole('button', { name: '수행 기록 검토 저장', exact: true }).click(); await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).waitFor(); const confirmations = writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length; await ip.getByRole('button', { name: '계획 연결 다시 시도', exact: true }).click(); await ip.getByRole('region', { name: '운영 수행 기록 상세' }).getByText('연결된 계획: 11월 농기계 작업', { exact: true }).waitFor(); assert.equal(writes.filter(w => w.api.endsWith('/event1/review') && w.body.status === 'confirmed').length, confirmations); inspector.check()
-    await op.go('reports'); await p.getByRole('button', { name: '기간 조회·보고서 작성' }).click(); assert.equal(await p.getByRole('region', { name: '운영 보고서 보관함' }).count(), 0); await p.getByRole('button', { name: '운영 PDF 보고서 생성', exact: true }).click(); await p.getByRole('article', { name: '보관 보고서 report1', exact: true }).waitFor()
-    await inspector.go('reports'); await ip.getByRole('button', { name: '보고서 검토·서명', exact: true }).click(); await ip.getByRole('button', { name: '승인 대상 PDF 미리보기', exact: true }).click(); await ip.getByTitle('승인 대상 PDF: 2026-11-01 ~ 2026-11-30').waitFor(); await ip.getByLabel('보고서 최종 검토 의견', { exact: true }).fill('보고서 확인'); await ip.getByRole('button', { name: '보고서 승인', exact: true }).click(); await ip.getByRole('button', { name: '승인 확정', exact: true }).click(); await ip.getByText('승인 완료 · 검수 담당자 / INSPECTOR', { exact: true }).waitFor(); inspector.check()
+    await inspector.go('reports')
+    await ip.getByText('보관된 보고서가 없습니다.', { exact: true }).waitFor()
+    await op.go('reports')
+    await p.getByRole('button', { name: '기간 조회·보고서 작성' }).click()
+    assert.equal(await p.getByRole('region', { name: '운영 보고서 보관함' }).count(), 0)
+    await p.getByLabel('운영 보고서 시작일').fill('2026-11-21')
+    await p.getByRole('button', { name: '보고서 조회', exact: true }).click()
+    await p.getByText('기간 내 확정 활동 0건 · 대상 계획의 전체 확정 활동 1건', { exact: true }).waitFor()
+    await p.getByRole('button', { name: /2026-11-20 \(조회 기간 밖\)/ }).waitFor()
+    await p.getByLabel('운영 보고서 시작일').fill('2026-11-01')
+    await p.getByRole('button', { name: '보고서 조회', exact: true }).click()
+    await p.getByText('기간 내 확정 활동 1건 · 대상 계획의 전체 확정 활동 1건', { exact: true }).waitFor()
+    await p.getByRole('button', { name: '운영 PDF 보고서 생성', exact: true }).click()
+    await p.getByRole('article', { name: '보관 보고서 report1', exact: true }).waitFor()
+    // Open a newly issued report from the already-open, previously empty inspector archive.
+    await ip.goto(base + '/#/farming-workspace?tab=reports&plan=plan1&report=report1')
+    await ip.getByRole('button', { name: '승인 대상 PDF 미리보기', exact: true }).click(); await ip.getByTitle('승인 대상 PDF: 2026-11-01 ~ 2026-11-30').waitFor(); await ip.getByLabel('보고서 최종 검토 의견', { exact: true }).fill('보고서 확인'); await ip.getByRole('button', { name: '보고서 승인', exact: true }).click(); await ip.getByRole('button', { name: '승인 확정', exact: true }).click(); await ip.getByText('승인 완료 · 검수 담당자 / INSPECTOR', { exact: true }).waitFor(); inspector.check()
     await op.go('reports'); const download = p.waitForEvent('download'); await p.getByRole('button', { name: 'PDF 다운로드', exact: true }).click(); assert.equal((await download).suggestedFilename(), 'workflow-report.pdf')
     await p.getByRole('button', { name: '승인 · 서명 확인' }).click()
     const receiptPromise = p.waitForEvent('download')

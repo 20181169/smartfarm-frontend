@@ -11,7 +11,7 @@
 .report-center h3 { font-size: 15px; margin: 12px 0 8px; }
 .report-center h4 { font-size: 13px; }
 .report-center p { font-size: 13px; margin: 8px 0; overflow-wrap: anywhere; }
-.report-center .report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.report-center .report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0; }
 .report-center .report-metrics > div { padding: 12px; border-radius: 8px; background: var(--bg-subtle); font-size: 13px; }
 .report-center .report-metrics b { display: block; margin-top: 6px; font-size: 20px; }
 .report-center .report-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

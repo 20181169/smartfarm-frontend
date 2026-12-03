@@ -62,6 +62,7 @@ const roles = {
    if(api.startsWith('/vision/analyses/'))return json(vision(api.split('/')[3]));
    if(api==='/farming-plans/reports/generate'&&method==='POST')return json(reports[0],201);
    if(api==='/farming-plans/reports/archive')return list(reports);
+   if(api==='/farming-plans/reports/archive/report1')return json(reports.find(r=>r.report_id==='report1'));
    if(api==='/farming-plans/reports/archive/report1/download')return route.fulfill({status:200,contentType:'application/pdf',body:'%PDF-1.4\n% fixture report\n%%EOF'});
    if(api==='/farming-plans/reports/archive/report1/approval'){
     if(method==='POST'){assert.deepEqual(Object.keys(body).sort(),['comment','decision']);const r={approval_id:'ap'+writes.length,report_id:'report1',reviewer_name:'실제 검토자',reviewer_role_name:'점검자',reviewer_role_code:role,signed_at:date,decision:body.decision,comment:body.comment};approvals.unshift(r);return json(r,201)}

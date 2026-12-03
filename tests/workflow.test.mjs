@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activityPayload, availableEvidence, canResubmitActivity, canReviewActivity, workflowError } from '../src/lib/workflow.js'
+import { activityPayload, availableEvidence, canResubmitActivity, canReviewActivity, countReportActivitiesInPeriod, workflowError } from '../src/lib/workflow.js'
+
+test('report period counts distinct valid activities by inclusive Korean work dates', () => {
+  const first = { event_id: 'first', started_at: '2026-10-29T15:00:00Z', is_valid_evidence: true }
+  const plans = [
+    { matched_events: [first, { ...first, event_id: 'before', started_at: '2026-10-29T14:59:59Z' }] },
+    { matched_events: [first,
+      { event_id: 'last', event_started_at: '2026-10-31T14:59:59Z', status: 'confirmed' },
+      { ...first, event_id: 'after', started_at: '2026-10-31T15:00:00Z' },
+      { ...first, event_id: 'invalid', is_valid_evidence: false, event_status: 'confirmed' },
+      { ...first, event_id: 'undated', started_at: null },
+    ] },
+  ]
+  assert.equal(countReportActivitiesInPeriod(plans, '2026-10-30', '2026-10-31'), 2)
+})
 
 test('resubmission payload preserves the existing event and excludes server-owned fields', () => {
   const values = { title: ' 정정 작업 ', activity_type: ' machinery_work ', description: '  ', plant_id: 'forbidden', status: 'confirmed', confirmed_by_user_id: 'forbidden' }

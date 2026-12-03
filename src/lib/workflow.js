@@ -58,6 +58,18 @@ export function activityStartFromEvidence(rows) {
     .filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0]
 }
 
+export function countReportActivitiesInPeriod(plans, from, to) {
+  const ids = new Set()
+  for (const plan of plans || []) {
+    for (const event of plan.matched_events || []) {
+      const valid = event.is_valid_evidence ?? ((event.event_status ?? event.status) === 'confirmed')
+      const day = workflowDate(event.started_at || event.event_started_at || null)
+      if (valid && event.event_id && day && day >= from && day <= to) ids.add(event.event_id)
+    }
+  }
+  return ids.size
+}
+
 export function planActivityIssues(plan, activity, requireConfirmed = false) {
   if (!plan || !activity) return ['계획과 활동 정보를 확인해 주세요.']
   const issues = []

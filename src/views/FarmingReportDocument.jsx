@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { activityTypeLabel, workflowDate } from '../lib/workflow'
+import { activityTypeLabel, countReportActivitiesInPeriod } from '../lib/workflow'
 
 const REPORT_COMPANY_NAME = '동양연합 엔지니어링'
 const REPORT_COMPANY_LOGO = `${import.meta.env.BASE_URL}logo.png`
@@ -108,18 +108,11 @@ function CountList({ values }) {
   return entries.length ? <div className="report-count-list">{entries.map(([key, value]) => <span key={key}>{label(key)} <b>{number(value)}</b><small>건</small></span>)}</div> : <span className="report-muted">집계 내역 없음</span>
 }
 
-function PeriodActivitySummary({ report, events }) {
-  const inPeriod = new Set()
-  for (const event of events) {
-    const day = workflowDate(event.started_at || null)
-    if (event.event_id && event.is_valid_evidence && day && day >= report.from_date && day <= report.to_date) {
-      inPeriod.add(event.event_id)
-    }
-  }
+function PeriodActivitySummary({ report, inPeriod }) {
   return <section className="report-period-summary" aria-label="보고 기간 활동 집계">
     <div className="report-period-heading"><h2>보고 기간 활동 집계</h2></div>
     <dl className="report-period-metrics">
-      <div><dt>기간 내 시작한 유효 활동</dt><dd>{inPeriod.size}건</dd></div>
+      <div><dt>기간 내 확정 활동</dt><dd>{inPeriod}건</dd></div>
       <div><dt>대상 계획에 연결된 전체 확정 활동</dt><dd>{number(report.activity_summary?.confirmed_event_count)}건</dd></div>
     </dl>
     <p>기간 내 활동은 한국 시간 작업 시작일을 기준으로 셉니다. 계획별 상세에는 보고 기간 밖의 연결 활동도 포함됩니다.</p>
@@ -129,6 +122,7 @@ function PeriodActivitySummary({ report, events }) {
 function buildSections(report) {
   const plant = report.plant || {}, activity = report.activity_summary || {}
   const plans = list(report.plans)
+  const inPeriod = countReportActivitiesInPeriod(plans, report.from_date, report.to_date)
   const events = plans.flatMap(plan => list(plan.matched_events).map(event => ({ ...event, plan_title: plan.title })))
   const evidence = events.flatMap(event => list(event.vision_evidence).map(item => ({ ...item, event_title: event.title })))
   const images = evidence.filter(item => item.report_image_data_url)
@@ -144,8 +138,8 @@ function buildSections(report) {
     <dl className="report-period"><Field title="보고 대상 기간">{text(report.from_date)} — {text(report.to_date)}</Field><Field title="집계 기준일">{text(report.as_of_date)}</Field></dl>
     <Heading>사업장 개요</Heading>
     <dl className="report-property-grid"><Field title="사업장명">{text(plant.name || report.plant_id)}</Field><Field title="소재지">{text(plant.address)}</Field><Field title="설비용량">{metric(plant.capacity_kw, 'kW')}</Field><Field title="사업장 면적">{metric(plant.area_m2, 'm²')}</Field></dl>
-    <Heading detail="보고 대상 기간 기준">주요 집계</Heading>
-    <div className="report-stats cover-stats"><Stat title="영농계획" value={report.total_plans ?? plans.length} /><Stat title="확정 영농활동" value={activity.confirmed_event_count} /><Stat title="영상 증빙" value={activity.vision_evidence_count} /><Stat title="최종평가 완료" value={completed} /></div>
+    <Heading>주요 집계</Heading>
+    <div className="report-stats cover-stats"><Stat title="대상 영농계획" value={report.total_plans ?? plans.length} /><Stat title="기간 내 확정 활동" value={inPeriod} /><Stat title="계획 전체 영상 증빙" value={activity.vision_evidence_count} /><Stat title="최종평가 완료" value={completed} /></div>
     <div className="report-progress-panel"><div className="report-progress-title"><h2>평가 현황</h2><p>조회된 계획 {number(plans.length)}건 중 최종평가 {number(completed)}건 · 평가 완료율 {numeric(rate) ? `${number(rate)}%` : '산정 대상 없음'}</p></div>
       <div className="report-outcomes"><span>이행 <b>{number(counts.fulfilled)}</b>건</span><span>미이행 <b>{number(counts.not_fulfilled)}</b>건</span><span>판단 불가 <b>{number(counts.unable_to_determine)}</b>건</span><span>평가 전 <b>{number(counts.pending)}</b>건</span></div>
 
@@ -153,7 +147,7 @@ function buildSections(report) {
   </div>
 
   const planBlocks = [
-    block(<PeriodActivitySummary report={report} events={events} />),
+    block(<PeriodActivitySummary report={report} inPeriod={inPeriod} />),
     block(<><Heading>등록 계획 및 평가 기록</Heading><AssessmentStats counts={counts} /></>, plans.length > 0),
   ]
   plans.forEach((plan, i) => planBlocks.push(block(<article className="report-plan-row" data-record="plan"><div className="report-record-title"><span className="report-index">{String(i + 1).padStart(2, '0')}</span><div><h3>{text(plan.title)}</h3><p>{activityTypeLabel(plan.activity_type)}</p></div><Badge value={plan.final_assessment} assessment /></div>

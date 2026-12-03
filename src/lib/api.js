@@ -176,6 +176,11 @@ export const apiReportPlants = (signal) => assessmentPages('/plants', {}, signal
 export const apiFarmingReport = (params, signal) => request(`${REPORTS}/data?${new URLSearchParams(params)}`, { signal })
 export const apiGenerateFarmingReport = (params) => request(`${REPORTS}/generate?${new URLSearchParams(params)}`, { method: 'POST' })
 export const apiReportArchive = (plantId, skip = 0, signal) => request(`${REPORTS}/archive?${new URLSearchParams({ plant_id: plantId, skip, limit: 20 })}`, { signal })
+export async function apiArchivedReport(plantId, id, signal) {
+  const item = await request(`${REPORTS}/archive/${encodeURIComponent(id)}`, { signal })
+  if (item?.report_id !== id || item.plant_id !== plantId) throw new Error('현재 발전소에서 이 보고서를 확인할 수 없습니다.')
+  return item
+}
 export async function apiDownloadFarmingReport(id, signal) {
   const blob = await request(`${REPORTS}/archive/${encodeURIComponent(id)}/download`, { signal, responseType: 'blob' })
   if (await blob.slice(0, 5).text() !== '%PDF-') throw new ApiError('서버가 유효한 PDF 파일을 반환하지 않았습니다.', 502)

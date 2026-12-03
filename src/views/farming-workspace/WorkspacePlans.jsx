@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { apiCropGuide, apiCropGuides, apiCreatePlanSubmission, apiUpdatePlan, apiPlanMatches } from '../../lib/api'
 import { guideForm, planSubmissionPayload } from '../../lib/farmingWorkspace'
 import { defaultGuideYear } from '../../lib/riceGuideSchedule'
-import { activityTypeLabel, planActivityIssues } from '../../lib/workflow'
+import { activityTypeLabel, planActivityIssues, planPeriod } from '../../lib/workflow'
 import { QueryStatus, MutationStatus, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
 import WorkspaceCameras from './WorkspaceCameras'
 import { Field, button } from './WorkspaceShared'
@@ -45,18 +45,44 @@ function SubmissionEditor({ guide, workspace, onFinish, mutation }) {
 
 function PlanEdit({ plan, changed, close }) {
   const [error, setError] = useState('')
+  const [unit, setUnit] = useState(plan.plan_granularity || 'period')
+  const [start, setStart] = useState(plan.planned_start_date)
+  const [end, setEnd] = useState(plan.planned_end_date)
+  const period = planPeriod(unit, start, end)
   const mutation = useWorkflowMutation()
   return <><h2>작업 계획 수정</h2><button className={button()} disabled={mutation.busy} onClick={close}>수정 닫기</button><form className="fw-form" onSubmit={e => {
     e.preventDefault(); setError(''); const values = Object.fromEntries(new FormData(e.currentTarget))
-    const payload = { title: values.title.trim(), description: values.description.trim() || null, planned_start_date: values.start, planned_end_date: values.end }
-    if (values.end < values.start) { setError('종료일은 시작일보다 빠를 수 없습니다.'); return }
+    if (!period.start || !period.end || period.end < period.start) { setError('작업 시작일과 종료일을 확인해 주세요.'); return }
+    const payload = {
+      title: values.title.trim(), description: values.description.trim() || null,
+      plan_granularity: unit, planned_start_date: start,
+      ...(unit === 'period' && { planned_end_date: end }),
+    }
     mutation.run(async () => {
       const matches = await apiPlanMatches(plan.plan_id)
-      const issues = matches.filter(m => m.event_status === 'confirmed').flatMap(m => planActivityIssues({ ...plan, ...payload }, { plant_id: plan.plant_id, activity_type: m.activity_type, started_at: m.event_started_at }))
+      const revised = { ...plan, planned_start_date: period.start, planned_end_date: period.end }
+      const issues = matches.filter(m => m.event_status === 'confirmed').flatMap(m => planActivityIssues(revised, { plant_id: plan.plant_id, activity_type: m.activity_type, started_at: m.event_started_at }))
       if (issues.length) throw new Error(`연결된 활동과 맞지 않는 수정입니다. ${issues[0]}`)
-      return apiUpdatePlan(plan.plan_id, payload)
+      const saved = await apiUpdatePlan(plan.plan_id, payload)
+      if (saved.planned_start_date !== period.start || saved.planned_end_date !== period.end) {
+        changed()
+        throw new Error(`서버에 저장된 기간은 ${saved.planned_start_date} ~ ${saved.planned_end_date}입니다. 계획 단위와 날짜를 확인해 주세요.`)
+      }
     }, () => { changed(); close() })
-  }}><fieldset className="fw-live-fieldset" disabled={mutation.busy}><Field label="작업 계획명"><input name="title" required maxLength={200} defaultValue={plan.title} /></Field><div className="fw-form-row"><Field label="작업 시작일"><input name="start" type="date" required defaultValue={plan.planned_start_date} /></Field><Field label="작업 종료일"><input name="end" type="date" required defaultValue={plan.planned_end_date} /></Field></div><Field label="작업 계획 설명"><textarea name="description" rows={3} maxLength={4000} defaultValue={plan.description || ''} /></Field><button className={button(true)}>작업 계획 저장</button></fieldset></form>{error && <p role="alert">{error}</p>}<MutationStatus state={mutation} /></>
+  }}><fieldset className="fw-live-fieldset" disabled={mutation.busy}>
+    <Field label="작업 계획명"><input name="title" required maxLength={200} defaultValue={plan.title} /></Field>
+    <Field label="계획 단위"><select value={unit} onChange={e => {
+      if (e.target.value === 'period') { setStart(period.start); setEnd(period.end) }
+      setUnit(e.target.value)
+    }}><option value="day">일간</option><option value="week">주간</option><option value="month">월간</option><option value="period">기간 지정</option></select></Field>
+    <div className="fw-form-row">
+      <Field label={unit === 'period' ? '작업 시작일' : '기준일'}><input type="date" required value={start} onChange={e => setStart(e.target.value)} /></Field>
+      {unit === 'period' && <Field label="작업 종료일"><input type="date" required min={start} value={end} onChange={e => setEnd(e.target.value)} /></Field>}
+    </div>
+    {period.start && period.end >= period.start && <p className="fw-guide-note" role="status">저장할 작업 기간 {period.start} ~ {period.end}</p>}
+    <Field label="작업 계획 설명"><textarea name="description" rows={3} maxLength={4000} defaultValue={plan.description || ''} /></Field>
+    <button className={button(true)}>작업 계획 저장</button>
+  </fieldset></form>{error && <p role="alert">{error}</p>}<MutationStatus state={mutation} /></>
 }
 
 export default function WorkspacePlans({ workspace: w }) {

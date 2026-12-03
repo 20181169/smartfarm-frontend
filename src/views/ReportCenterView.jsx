@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileCheck2, RefreshCw } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiReportEvidenceImage } from '../lib/api'
+import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiReportEvidenceImage } from '../lib/api'
 import './ReportCenterView.css'
 import Download from './ReportDownload'
 import ReportApproval from './ReportApproval'
 import { Link, useSearchParams } from 'react-router-dom'
 import FarmingWorkflow from '../components/FarmingWorkflow'
-import { activityTypeLabel, workflowPath } from '../lib/workflow'
+import { activityTypeLabel, countReportActivitiesInPeriod, workflowPath } from '../lib/workflow'
 
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '평가 제외' }
 const RESULTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
@@ -60,7 +60,8 @@ function ReportBody({ data }) {
     </div>
     <div className="report-metrics">
       <div>전체 계획<b>{num(data.total_plans)}건</b></div>
-      <div>확정 활동<b>{num(activity.confirmed_event_count)}건</b></div>
+      <div>기간 내 확정 활동<b>{num(countReportActivitiesInPeriod(data.plans, data.from_date, data.to_date))}건</b></div>
+      <div>대상 계획의 전체 확정 활동<b>{num(activity.confirmed_event_count)}건</b></div>
       <div>무효화된 활동<b>{num(activity.invalidated_event_count)}건</b></div>
       <div>연결된 AI 증빙<b>{num(activity.vision_evidence_count)}건</b></div>
     </div>
@@ -68,7 +69,7 @@ function ReportBody({ data }) {
       <section><h3>계획 진행 단계</h3>{Object.entries(PHASES).map(([key, label]) => <span className="badge badge-neutral" key={key}>{label} {num(summary.phase_counts?.[key])}건</span>)}</section>
       <section><h3>최종 평가</h3>{Object.entries(RESULTS).map(([key, label]) => <span className="badge badge-neutral" key={key}>{label} {num(summary.assessment_counts?.[key])}건</span>)}<p>기간 종료 후 미평가 {num(summary.assessment_counts?.unassessed_review_required)}건</p></section>
     </div>
-    <p className="text-muted">위 확정 활동은 조회 기간과 겹치는 계획의 연결 실적입니다. 아래에서 각 활동의 작업일을 확인할 수 있습니다.</p>
+    <p className="text-muted">기간 내 실적은 한국 시간 작업 시작일을 기준으로 집계합니다. 계획별 상세에는 조회 기간 밖의 연결 활동도 표시됩니다.</p>
     <h3>계획별 활동 · 증빙</h3>
     {!data.plans.length ? <p>선택한 기간에 해당하는 영농계획이 없습니다.</p> : data.plans.map((plan) => <details className="report-plan" key={plan.plan_id}>
       <summary><strong>{plan.title}</strong> <span className="badge badge-neutral">{PHASES[plan.phase] || plan.phase}</span> <span className="badge badge-neutral">{RESULTS[plan.final_assessment] || '미평가'}</span></summary>
@@ -138,14 +139,19 @@ function Archive({ plantId, refresh, reviewMode }) {
   useEffect(() => {
     const controller = new AbortController()
     setState({ loading: true })
-    apiReportArchive(plantId, skip, controller.signal).then((data) => {
+    const request = reviewId
+      ? apiArchivedReport(plantId, reviewId, controller.signal).then(item => ({ items: [item], total: 1 }))
+      : apiReportArchive(plantId, skip, controller.signal)
+    request.then((data) => {
       if (!Array.isArray(data?.items) || !Number.isFinite(data.total)) throw new Error('보관 목록 응답 형식을 확인할 수 없습니다.')
       if (!controller.signal.aborted) setState({ data })
     }).catch((e) => { if (!controller.signal.aborted) setState({ error: message(e) }) })
     return () => controller.abort()
-  }, [plantId, skip, reload, refresh])
+  }, [plantId, skip, reviewId, reload, refresh])
   return <section className="card" aria-label="보관된 PDF 보고서">
-    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2><button className="icon-btn" onClick={() => { setSkip(0); setReload((v) => v + 1) }}><RefreshCw size={14} /> 보관 목록 새로고침</button></div>
+    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2>{reviewId
+      ? <button className="icon-btn" onClick={() => setReviewId('')}>전체 보관 목록 보기</button>
+      : <button className="icon-btn" onClick={() => { setSkip(0); setReload((v) => v + 1) }}><RefreshCw size={14} /> 보관 목록 새로고침</button>}</div>
     {reviewMode && hasPermission('report:approve') && <p className="workflow-next">각 파일의 승인 상태를 확인하고 <b>‘보고서 검토·서명’</b>을 누르세요. PDF 확인과 승인·반려 입력 화면이 열립니다.</p>}
     <p className="text-muted">선택한 발전소의 전체 기간 보고서입니다. 생성된 PDF는 생성 당시 내용을 유지합니다.</p>
     {state.loading ? <p role="status">보관 목록을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} retry={() => setReload((v) => v + 1)} /> : <>
