@@ -1,6 +1,7 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Sprout, Images, NotebookPen, FileCheck2, ShieldAlert, ArrowRight, Check, Printer, RefreshCw } from 'lucide-react'
+import { Sprout, ShieldAlert, ArrowRight, Check, Printer, Eraser } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import {
   PHASES, REPORT_STATUS, today, uid, emptyWorkspace, workspaceKey, loadWorkspace, commitWorkspace,
@@ -12,11 +13,9 @@ import GuideCalendar from './GuideCalendar'
 import { applyGuideSchedule, defaultGuideYear, scheduleDates, scheduleChanges, guidePlanError } from '../lib/riceGuideSchedule'
 import { withDetailedGuide } from '../lib/localFarmingGuide'
 import FarmingWorkspaceLive from './farming-workspace/FarmingWorkspaceLive'
+import WorkspaceNavigation, { workspaceTab } from './farming-workspace/WorkspaceNavigation'
+import WorkspaceIntro from './farming-workspace/WorkspaceIntro'
 
-const TABS = [
-  ['plan', '영농계획', Sprout], ['gallery', '사진 갤러리', Images],
-  ['records', '수행 기록', NotebookPen], ['reports', '보고서', FileCheck2], ['issues', '현장 확인', ShieldAlert],
-]
 const phaseName = (code) => PHASES.find((p) => p.code === code)?.name || code
 const dateTime = (value) => value ? new Date(value).toLocaleString('ko-KR') : '미등록'
 const freshRecord = (phase = 'SOWING') => ({ id: uid(), phase, date: today(), title: '', content: '', evidence: [], before: '', after: '' })
@@ -43,9 +42,11 @@ export default function FarmingWorkspaceView() {
   const actual = user?.source === 'api'
   const live = actual && params.get('mode') !== 'sample'
   const scope = workspaceKey(user?.userId || user?.email, plantId)
+  const tab = workspaceTab(params)
+  const entryTab = tab === 'records' ? 'plan' : tab
   return <><div className="fw-mode-bar" role="group" aria-label="영농관리 자료 선택">
-    {actual && <button className={btn(live)} aria-pressed={live} onClick={() => setParams({ tab: 'plan' })}>운영 자료</button>}
-    <button className={btn(!live)} aria-pressed={!live} onClick={() => setParams({ mode: 'sample', tab: 'plan' })}>샘플 시연</button>
+    {actual && <button className={btn(live)} aria-pressed={live} onClick={() => setParams({ tab: entryTab })}>운영 자료</button>}
+    <button className={btn(!live)} aria-pressed={!live} onClick={() => setParams({ mode: 'sample', tab: entryTab })}>샘플 시연</button>
     <span>{live ? '로그인한 계정으로 서버 자료를 조회·저장합니다.' : '샘플 자료와 시연 기록은 이 브라우저에만 보관합니다.'}</span>
   </div>{live ? <FarmingWorkspaceLive key={`${user.userId}:${plantId}`} /> : <Workspace key={scope} scope={scope} plantName={plant?.name || '선택 발전소'} />}</>
 }
@@ -62,7 +63,7 @@ function Workspace({ scope, plantName }) {
   const [photoError, setPhotoError] = useState('')
   const [reload, setReload] = useState(0)
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'plan'
+  const tab = workspaceTab(params)
   const selectedPhase = PHASES.some((p) => p.code === params.get('phase')) ? params.get('phase') : 'SOWING'
   const category = GALLERY_CATEGORIES.some((c) => c.code === params.get('category')) ? params.get('category') : 'all'
   const [role, setRole] = useState('operator')
@@ -121,30 +122,28 @@ function Workspace({ scope, plantName }) {
   }))
   const report = data.reports.find((r) => r.id === activeReport) || data.reports[0]
   const writingRecord = role === 'operator' && params.get('view') === 'write'
-  const phasesRecorded = new Set(data.records.map((r) => r.phase)).size
   const inspectionPhoto = photos.find((p) => p.id === params.get('issuePhoto'))
   const inspectPhoto = (photo) => navigate({ tab: 'issues', issuePhoto: photo.id })
 
   return <div className="farming-workspace">
     <div className="fw-screen">
       <div className="fw-heading">
-        <div><span className="fw-eyebrow">FARMING WORKSPACE</span><h1>사진으로 기록하는 영농관리</h1><p>{plantName} · 재배계획부터 보고서 검토까지 한곳에서 관리합니다.</p></div>
+        <div><span className="fw-eyebrow">FARMING WORKSPACE</span><h1>영농관리</h1><p>{plantName} · 재배계획부터 보고서 검토까지 한곳에서 관리합니다.</p></div>
         <Field label="시연 역할"><select value={role} onChange={(e) => { setRole(e.target.value); setNotice(''); setError('') }}>
           <option value="operator">발전소 담당자 화면</option><option value="inspector">검토자 화면</option>
         </select></Field>
       </div>
-      <div className="fw-local-note"><span className="fw-tag">로컬 시연</span><span>사진은 실제 AI 분석 샘플입니다. 입력·제출·승인은 이 브라우저에만 저장되며 운영 DB에 반영되지 않습니다.</span></div>
-      <div className="fw-summary">
-        <div><span>현재 재배계획</span><strong>{data.plan?.title || '계획을 작성해 주세요'}</strong></div>
-        <div><span>기록한 작업 단계</span><strong>{phasesRecorded}<small> / 4단계</small></strong></div>
-        <div><span>수행 기록</span><strong>{data.records.length}<small>건</small></strong></div>
-        <div><span>검토 대기 보고서</span><strong>{data.reports.filter((r) => r.status === 'submitted').length}<small>건</small></strong></div>
-      </div>
-      <nav className="fw-tabs" aria-label="영농관리 단계">{TABS.map(([key, label, Icon], i) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)} className={tab === key ? 'active' : ''}><Icon size={18} /><span>{i + 1}. {label}</span></button>)}</nav>
+      <WorkspaceNavigation tab={tab} go={go} reviewer={role === 'inspector'} />
       {notice && <div className="fw-notice" role="status"><Check size={17} />{notice}</div>}
       {(error || storageError) && <div className="fw-error" role="alert">{error || storageError}</div>}
-      {photoError && <div className="fw-error" role="alert">{photoError}<button className={btn()} onClick={() => setReload((n) => n + 1)}>사진 다시 불러오기</button></div>}
+      {tab !== 'intro' && photoError && <div className="fw-error" role="alert">{photoError}<button className={btn()} onClick={() => setReload((n) => n + 1)}>사진 불러오기 재시도</button></div>}
 
+      {tab === 'intro' && (role === 'inspector' ? <section className="fw-panel">
+        <div className="fw-panel-head"><div><h2>영농 검수 업무</h2><p>{plantName} · 검토 대기 보고서 {data.reports.filter(r => r.status === 'submitted').length}건</p></div></div>
+        <div className="fw-actions"><button className={btn(true)} onClick={() => go('reports')}>보고서 검토</button>
+          <button className={btn()} onClick={() => go('records')}>수행 기록 확인</button>
+          <button className={btn()} onClick={() => go('gallery')}>사진 증빙 확인</button></div>
+      </section> : <WorkspaceIntro sample go={go} canOpen={() => true} />)}
       {tab === 'plan' && <section className="fw-panel">
         <div className="fw-panel-head"><div><h2>작물별 전체 영농계획</h2><p>월별 재배 가이드를 확인하고, 가이드 일정에 따라 영농계획을 작성하세요.</p></div>
           {data.plan && role === 'operator' && <button className={btn()} onClick={() => setEditPlan(!editPlan)}>{editPlan ? '수정 닫기' : '계획 수정'}</button>}</div>
@@ -180,14 +179,14 @@ function Workspace({ scope, plantName }) {
           </form>}
         </section> :
         <section className="fw-panel"><div className="fw-panel-head"><h2>저장된 수행 기록 <span className="fw-count">{data.records.length}</span></h2>{role === 'operator' && <button className={btn(true)} onClick={() => navigate({ view: 'write' })}>수행 기록 작성</button>}</div>
-          {!data.records.length ? <Empty>아직 저장된 수행 기록이 없습니다.</Empty> : data.records.map((record) => <article className="fw-record" key={record.id}><span className="fw-tag">{phaseName(record.phase)}</span><h3>{record.title}</h3><p className="fw-muted">{record.date} · 증빙 {record.evidence.length}장</p><p className="fw-prewrap">{record.content}</p><div className="fw-thumbnails">{record.evidence.map((id) => <Photo key={id} photo={photos.find((p) => p.id === id)} />)}</div></article>)}
+          {!data.records.length ? <Empty>아직 저장된 수행 기록이 없습니다.</Empty> : <PagedList items={data.records} label="시연 수행 기록">{pageItems => pageItems.map((record) => <article className="fw-record" key={record.id}><span className="fw-tag">{phaseName(record.phase)}</span><h3>{record.title}</h3><p className="fw-muted">{record.date} · 증빙 {record.evidence.length}장</p><p className="fw-prewrap">{record.content}</p><div className="fw-thumbnails">{record.evidence.map((id) => <Photo key={id} photo={photos.find((p) => p.id === id)} />)}</div></article>)}</PagedList>}
           {!!data.records.length && <button className={btn(true)} onClick={() => go('reports')}>보고서 작성으로 <ArrowRight size={16} /></button>}
         </section>}
       </div>}
 
       {tab === 'reports' && <Reports key={role} data={data} report={report} photos={photos} role={role} save={save} setError={setError} setActiveReport={setActiveReport} />}
       {tab === 'issues' && <Issues key={inspectionPhoto?.id || 'manual'} data={data} role={role} save={save} photos={photos} initialPhoto={inspectionPhoto} clearPhoto={() => navigate({ issuePhoto: '' })} onGallery={() => navigate({ tab: 'gallery', category: 'anomaly' })} />}
-      <footer className="fw-footer"><span>사진 {photos.length}장 · 원본과 AI 분석 결과를 함께 보관합니다.</span><Link to="/compliance-report">기존 운영 이행리포트 열기 <ArrowRight size={14} /></Link></footer>
+      {tab !== 'intro' && <footer className="fw-footer"><span>사진 {photos.length}장 · 원본과 AI 분석 결과를 함께 보관합니다.</span><Link to="/compliance-report">기존 운영 이행리포트 열기 <ArrowRight size={14} /></Link></footer>}
     </div>
     {tab === 'reports' && report && <div className="fw-print-only"><ReportDocument report={report} photos={photos} /></div>}
   </div>
@@ -243,15 +242,15 @@ function Gallery({ photos, loading, draft, selectEvidence, editable, onNext, cat
     <div className="fw-gallery-categories" role="group" aria-label="사진 분류">{categories.map((c) => <button key={c.code} type="button" aria-label={c.name} aria-pressed={category === c.code} className={category === c.code ? 'active' : ''} onClick={() => { onCategory(c.code); setDetailId(null); setBoxes(false) }}><span>{c.name}</span><strong>{loading ? '…' : photos.filter((p) => matchesPhotoCategory(p, c.code)).length}<small>장</small></strong></button>)}</div>
     <p className="fw-muted">논 사진은 AI가 판독한 생육 단계로 자동 분류합니다. 농기계 탐지 사진은 작업 증빙에서 확인하세요. 신뢰도가 낮은 사진에는 확인 필요 표시가 붙습니다.</p>
     {category === 'anomaly' && <div className="fw-local-note"><ShieldAlert size={20} /><span>현재 이상징후 후보는 현장 확인 흐름을 위한 시연 예시입니다. 실제 AI 이상 탐지 결과가 아니며, 생육 단계 분류에도 함께 표시됩니다. 분류 신뢰도가 낮다는 이유로 이상징후 후보가 되지는 않습니다.</span></div>}
-    <div className="fw-filters"><Field label="사진 검색"><input placeholder="사진 이름 검색" value={query} onChange={(e) => setQuery(e.target.value)} /></Field><Field label="분석일"><input type="date" value={analysisDate} onChange={(e) => setAnalysisDate(e.target.value)} /></Field><button className={btn()} aria-label="갤러리 필터 초기화" onClick={() => { setQuery(''); setAnalysisDate(''); setDetailId(null) }}><RefreshCw size={16} />검색 초기화</button></div>
+    <div className="fw-filters"><Field label="사진 검색"><input placeholder="사진 이름 검색" value={query} onChange={(e) => setQuery(e.target.value)} /></Field><Field label="분석일"><input type="date" value={analysisDate} onChange={(e) => setAnalysisDate(e.target.value)} /></Field><button className={btn()} aria-label="갤러리 필터 초기화" onClick={() => { setQuery(''); setAnalysisDate(''); setDetailId(null) }}><Eraser size={16} />검색 초기화</button></div>
     <p className="fw-muted">날짜 필터는 분석일 기준입니다. 출처에 촬영일이 기록된 사진은 상세에서 확인할 수 있습니다.</p>
     <div className="fw-subhead"><h3>{categoryName}</h3><span className="fw-muted" role="status">{loading ? '사진 확인 중' : `${filtered.length}장 표시`}</span></div>
-    {loading ? <div className="fw-empty" role="status">사진을 불러오는 중입니다…</div> : !filtered.length ? <Empty>{query || analysisDate ? '조건에 맞는 사진이 없습니다. 검색어나 분석일을 변경해 주세요.' : `${categoryName} 분류에 사진이 없습니다. 다른 분류에서 사진을 확인할 수 있습니다.`}</Empty> : <div className="fw-gallery">{filtered.map((p) => <article key={p.id} className={`fw-photo-card ${draft.evidence.includes(p.id) ? 'selected' : ''}`}>
+    {loading ? <div className="fw-empty" role="status">사진을 불러오는 중입니다…</div> : !filtered.length ? <Empty>{query || analysisDate ? '조건에 맞는 사진이 없습니다. 검색어나 분석일을 변경해 주세요.' : `${categoryName} 분류에 사진이 없습니다. 다른 분류에서 사진을 확인할 수 있습니다.`}</Empty> : <PagedList items={filtered} label="시연 사진" key={[category, query, analysisDate].join('/')}>{pageItems => <div className="fw-gallery">{pageItems.map((p) => <article key={p.id} className={`fw-photo-card ${draft.evidence.includes(p.id) ? 'selected' : ''}`}>
       <button className="fw-photo-open" aria-label={`${p.title} 상세 보기`} onClick={() => { setDetailId(p.id); setBoxes(false) }}><Photo photo={p} /><span className="fw-photo-type">{p.kind === 'rice_stage' ? '논 전경' : '작업 증빙'}</span></button>
       <div className="fw-photo-body"><h3>{p.title}</h3><p>{p.analysis.rice_stage ? `${p.analysis.rice_stage.stage_name} · ${(p.analysis.rice_stage.confidence * 100).toFixed(1)}%` : `트랙터 ${p.analysis.counts?.tractor || 0}대 탐지`}</p><span className={p.analysis.rice_stage?.needs_review ? 'fw-tag fw-review-needed' : 'fw-muted'}>{p.analysis.rice_stage?.needs_review ? '확인 필요 · 분류 신뢰도 낮음' : 'AI 분석 참고 결과'}</span>
         {p.anomalyCandidate && <CandidateNotice photo={p} issues={issues} reviewer={!editable} onInspect={onInspect} />}
         {editable && <label className="fw-check"><input type="checkbox" checked={draft.evidence.includes(p.id)} onChange={() => selectEvidence(p.id)} />작업 증빙으로 선택</label>}</div>
-    </article>)}</div>}
+    </article>)}</div>}</PagedList>}
     {detail && <div className="fw-photo-detail"><div className="fw-panel-head"><h3>{detail.title} · 분석 상세</h3><button className={btn()} onClick={() => setDetailId(null)}>상세 닫기</button></div><div className="fw-two-col"><div><Photo photo={detail} annotated={boxes} />{detail.annotated && <label className="fw-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />탐지 박스 표시</label>}</div><div><p>{detail.sourceNote}</p><p>촬영일: {detail.capturedDate || (detail.capturedAt ? dateTime(detail.capturedAt) : '미등록')}<br />분석일: {dateTime(detail.analyzedAt)}</p>{detail.analysis.rice_stage ? <ul className="fw-probabilities">{Object.entries(detail.analysis.rice_stage.probabilities).map(([code, prob]) => <li key={code}><span>{phaseName(code)}</span><meter min="0" max="1" value={prob} /><strong>{(prob * 100).toFixed(1)}%</strong></li>)}</ul> : <div>{Object.entries(detail.analysis.counts).filter(([, count]) => count > 0).map(([label, count]) => <span className="fw-tag" key={label}>{({ tractor: '트랙터', person: '사람', truck: '트럭', car: '자동차', bus: '버스' })[label] || label} {count}</span>)}</div>}<details><summary>분석 모델 정보</summary><p className="fw-break">{detail.analysis.model_id}<br />{detail.analysis.model_revision}</p><p>{detail.sourceName}</p><p>관측지: {detail.sourceGroup}</p></details>{detail.anomalyCandidate && <CandidateNotice photo={detail} issues={issues} reviewer={!editable} onInspect={onInspect} />}</div></div></div>}
     {editable && <div className="fw-selected-photos"><h3>선택한 작업 증빙 · {draft.evidence.length}장</h3><p className="fw-muted">분류를 이동해도 선택한 사진은 유지됩니다.{plan && ` ${phaseName(draft.phase)} 단계의 수행 기록에 연결합니다.`}</p><div className="fw-photo-choices">{draft.evidence.map((id) => <button type="button" key={id} className={btn()} aria-label={`${photos.find((p) => p.id === id)?.title || id} 선택 해제`} onClick={() => selectEvidence(id)}>{photos.find((p) => p.id === id)?.title || id} <span aria-hidden="true">×</span></button>)}</div><div className="fw-selection-bar"><span>{plan ? `연결 단계: ${phaseName(draft.phase)}` : '수행 기록 작성 전 영농계획을 저장해 주세요.'}</span><button className={btn(true)} disabled={!draft.evidence.length || !plan} onClick={onNext}>수행 내용 작성 <ArrowRight size={16} /></button></div></div>}
   </section>
@@ -261,15 +260,20 @@ function Reports({ data, report, photos, role, save, setError, setActiveReport }
   const [mode, setMode] = useState('list')
   const [from, setFrom] = useState(data.records[0]?.date || today())
   const [to, setTo] = useState(today())
-  return <div className="fw-live-stack"><section className="fw-panel"><h2>영농이행 보고서</h2><p className="fw-muted">수행 기록을 묶어 보고서를 작성하고 검토를 요청합니다.</p>
-    {mode !== 'list' && <button className={btn()} onClick={() => setMode('list')}>보고서 목록으로</button>}
-    {mode === 'list' && role === 'operator' && <button className={btn(true)} disabled={!data.records.length} onClick={() => setMode('create')}>새 보고서 작성</button>}
-    {mode === 'create' && role === 'operator' && <form className="fw-form" onSubmit={(e) => {
+  const inPeriod = data.records.filter(record => record.date >= from && record.date <= to)
+  return <div className="fw-live-stack"><section className="fw-panel fw-report-page">
+    {mode !== 'list' && <button className="approval-back" onClick={() => setMode('list')}>← 보고서 목록으로</button>}
+    {mode !== 'detail' && <div className="fw-panel-head"><h2>{mode === 'create' ? '영농이행 보고서 작성' : '영농이행 보고서'}</h2>
+      {mode === 'list' && role === 'operator' && <button className={btn(true)} disabled={!data.records.length} onClick={() => setMode('create')}>새 보고서 작성</button>}
+    </div>}
+    {mode === 'create' && role === 'operator' && <form className="fw-sample-report-form" onSubmit={(e) => {
       e.preventDefault(); const id = uid()
       const ok = save((s) => ({ ...s, reports: [reportDraft(s, from, to, id, new Date().toISOString()), ...s.reports] }), '보고서 초안을 이 브라우저에 생성했습니다.')
       if (ok) { setActiveReport(id); setMode('detail') }
-    }}><Field label="보고서 시작일"><input required type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="보고서 종료일"><input required type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field><button className={btn(true)} disabled={!data.records.length}>보고서 초안 생성</button></form>}
-    {mode === 'list' && <div className="fw-report-list">{data.reports.map((r) => <button key={r.id} className={r.id === report?.id ? 'active' : ''} onClick={() => { setActiveReport(r.id); setMode('detail') }}><strong>{r.title}</strong><span>{r.from} ~ {r.to}</span><span className={`fw-tag fw-status-${r.status}`}>{REPORT_STATUS[r.status]}</span></button>)}</div>}
+    }}><section className="fw-prepare-period"><h3>보고 기간</h3><div className="fw-sample-dates"><Field label="보고서 시작일"><input required type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="보고서 종료일"><input required type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field></div></section>
+      <section className="fw-prepare-summary"><h3>초안 요약</h3><p>기간 내 수행 기록 {inPeriod.length}건</p>
+        <button className={btn(true)} disabled={!data.plan || !inPeriod.length}>보고서 초안 생성</button></section></form>}
+    {mode === 'list' && <PagedList items={data.reports} label="시연 보고서">{pageItems => <div className="fw-report-list">{pageItems.map((r) => <button key={r.id} className={r.id === report?.id ? 'active' : ''} onClick={() => { setActiveReport(r.id); setMode('detail') }}><strong>{r.title}</strong><span>{r.from} ~ {r.to}</span><span className={`fw-tag fw-status-${r.status}`}>{REPORT_STATUS[r.status]}</span></button>)}</div>}</PagedList>}
     {mode === 'list' && !data.reports.length && <Empty>수행 기록을 저장한 뒤 초안을 생성해 주세요.</Empty>}
     {mode === 'detail' && report && <ReportEditor key={`${report.id}:${report.status}`} report={report} data={data} photos={photos} role={role} save={save} setError={setError} />}
   </section></div>
@@ -301,7 +305,7 @@ function ReportEditor({ report, data, photos, role, save, setError }) {
           <div className="fw-form-row">{[['before', '전 사진'], ['after', '후 사진']].map(([key, label]) => <Field key={key} label={`${record.title} ${label}`}><select value={record[key]} onChange={(e) => setRecords(records.map((r, n) => n === index ? { ...r, [key]: e.target.value } : r))}>{photos.filter((p) => p.kind === 'rice_stage').map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></Field>)}</div>
         </details></> : <p className="fw-prewrap">{record.content}</p>}<div className="fw-thumbnails">{record.evidence.map((id) => <Photo key={id} photo={photos.find((p) => p.id === id)} />)}</div></div>)}
       {editable && <div className="fw-actions"><button className={btn()} onClick={() => updateReport((r) => {
-        if (r.status !== 'draft') throw new Error('보고서 상태가 변경되었습니다. 새로고침해 주세요.')
+        if (r.status !== 'draft') throw new Error('보고서 상태가 변경되었습니다. 목록에서 현재 상태를 확인해 주세요.')
         return { ...r, summary, records }
       }, '초안을 이 브라우저에 저장했습니다.')}>초안 저장</button><button className={btn(true)} onClick={() => {
         const problem = records.map((r) => recordError(r, report.plan, photos)).find(Boolean)
@@ -341,7 +345,7 @@ function Issues({ data, role, save, photos, initialPhoto, clearPhoto, onGallery 
         return { ...s, issues: [{ ...form, id: uid(), at: new Date().toISOString(), resolved: false, response: '' }, ...s.issues] }
       }, '현장 확인 요청을 이 브라우저에 기록했습니다.')) { setForm(photoInspectionDraft(initialPhoto)); setComposing(false) }
     }}><div className="fw-form-row"><Field label="현장 확인 제목"><input value={form.title} required maxLength={120} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field><Field label="관련 작업 단계"><select value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })}>{PHASES.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></Field></div><Field label="점검·시정 요청 내용"><textarea value={form.detail} required rows={3} maxLength={2000} onChange={(e) => setForm({ ...form, detail: e.target.value })} /></Field><button className={btn(true)}>현장 확인 요청 기록</button></form>}
-    {(role !== 'inspector' || !composing || alreadyRequested) && (!linkedIssues.length ? <Empty>기록된 현장 확인 요청이 없습니다.</Empty> : linkedIssues.map((issue) => <Issue key={issue.id} issue={issue} role={role} save={save} photos={photos} />))}
+    {(role !== 'inspector' || !composing || alreadyRequested) && (!linkedIssues.length ? <Empty>기록된 현장 확인 요청이 없습니다.</Empty> : <PagedList items={linkedIssues} label="현장 확인 요청">{pageItems => pageItems.map((issue) => <Issue key={issue.id} issue={issue} role={role} save={save} photos={photos} />)}</PagedList>)}
   </section>
 }
 function Issue({ issue, role, save, photos }) {

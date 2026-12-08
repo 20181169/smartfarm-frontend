@@ -1,5 +1,5 @@
 import { PDFDocument } from 'pdf-lib'
-import { workflowTime } from './workflow'
+import { archivedReportFilename, workflowTime } from './workflow'
 
 // Render the Korean receipt using the browser's local font, then append it to the original pages.
 export async function appendApprovalReceipt(original, report, approval) {
@@ -29,7 +29,7 @@ export async function appendApprovalReceipt(original, report, approval) {
   }
   startPage()
   for (const [label, value] of [
-    ['파일명', report.file_name], ['보고서 ID', report.report_id], ['보고 기간', report.period],
+    ['원본 파일명', archivedReportFilename(report)], ['보고서 ID', report.report_id], ['보고 기간', report.period],
     ['검토 결과', '승인'], ['서명자', approval.reviewer_name], ['역할', approval.reviewer_role_name],
     ['서명 시각', workflowTime(approval.signed_at)], ['승인 기록 ID', approval.approval_id], ['검토 의견', approval.comment],
   ]) {

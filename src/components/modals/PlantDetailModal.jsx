@@ -16,7 +16,7 @@ export default function PlantDetailModal({ plant, onClose }) {
       <div className="modal" style={{ maxWidth: 680 }}>
         <div className="modal-header">
           <h3 style={{ fontSize: 17 }}>{date} 발전량 · {plant.shortName}</h3>
-          <button className="modal-close" onClick={onClose}><X /></button>
+          <button className="modal-close" aria-label="닫기" onClick={onClose}><X /></button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 16 }}>

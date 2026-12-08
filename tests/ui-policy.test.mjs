@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canViewDemoData, canRunVision } from '../src/lib/uiPolicy.js'
+import { canViewDemoData, canRunVision, canReviewVision } from '../src/lib/uiPolicy.js'
 
 const user = (roleCode, permissions = []) => ({ source: 'api', roleCode, permissions })
 const gangwon = [{ name: '강원특별자치도', is_active: true }]
@@ -27,4 +27,14 @@ test('inspector restriction only narrows server permission and never grants anal
   assert.equal(canRunVision(user('SYS_ADMIN')), false)
   assert.equal(canRunVision({ ...user('SYS_ADMIN', ['vision:run']), source: 'demo' }), false)
   assert.equal(canRunVision(null), false)
+})
+
+test('photo decisions require an operator or administrator with the server review grant', () => {
+  for (const role of ['PLANT_OPERATOR', 'SYS_ADMIN']) {
+    assert.equal(canReviewVision(user(role, ['vision:review'])), true)
+    assert.equal(canReviewVision(user(role, ['vision:run'])), false)
+  }
+  for (const role of ['INSPECTOR', 'VIEWER']) {
+    assert.equal(canReviewVision(user(role, ['vision:review'])), false)
+  }
 })

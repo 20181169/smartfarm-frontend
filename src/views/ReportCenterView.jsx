@@ -1,13 +1,14 @@
+import PagedList, { ListPagination } from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
-import { FileCheck2, RefreshCw } from 'lucide-react'
+import { FileCheck2 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiReportEvidenceImage } from '../lib/api'
+import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiReportEvidenceImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
 import './ReportCenterView.css'
 import Download from './ReportDownload'
 import ReportApproval from './ReportApproval'
 import { Link, useSearchParams } from 'react-router-dom'
 import FarmingWorkflow from '../components/FarmingWorkflow'
-import { activityTypeLabel, countReportActivitiesInPeriod, workflowPath } from '../lib/workflow'
+import { activityTypeLabel, archivedReportFilename, countReportActivitiesInPeriod, workflowPath } from '../lib/workflow'
 
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '평가 제외' }
 const RESULTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
@@ -71,20 +72,20 @@ function ReportBody({ data }) {
     </div>
     <p className="text-muted">기간 내 실적은 한국 시간 작업 시작일을 기준으로 집계합니다. 계획별 상세에는 조회 기간 밖의 연결 활동도 표시됩니다.</p>
     <h3>계획별 활동 · 증빙</h3>
-    {!data.plans.length ? <p>선택한 기간에 해당하는 영농계획이 없습니다.</p> : data.plans.map((plan) => <details className="report-plan" key={plan.plan_id}>
+    {!data.plans.length ? <p>선택한 기간에 해당하는 영농계획이 없습니다.</p> : <PagedList items={data.plans} label="보고서 작업 계획">{pageItems => pageItems.map((plan) => <details className="report-plan" key={plan.plan_id}>
       <summary><strong>{plan.title}</strong> <span className="badge badge-neutral">{PHASES[plan.phase] || plan.phase}</span> <span className="badge badge-neutral">{RESULTS[plan.final_assessment] || '미평가'}</span></summary>
       <p>{plan.planned_start_date} ~ {plan.planned_end_date} · {activityTypeLabel(plan.activity_type)}{plan.plan_status === 'cancelled' ? ' · 취소된 계획' : ''}</p>
       <Link className="icon-btn" to={workflowPath('/plan-assessment', { plantId: data.plant_id || plant.plant_id, planId: plan.plan_id })}>이 계획의 평가 · 연결 상태</Link>
       {plan.description && <p className="report-copy">{plan.description}</p>}
       <p>유효 활동 {num(plan.valid_event_count)}건 · 무효화 {num(plan.invalidated_event_count)}건{plan.latest_assessed_at && ` · 최근 평가 ${time(plan.latest_assessed_at)}`}</p>
-      {!plan.matched_events?.length ? <p>연결된 활동이 없습니다.</p> : plan.matched_events.map((event) => <section className="report-event" key={event.event_id}>
+      {!plan.matched_events?.length ? <p>연결된 활동이 없습니다.</p> : <PagedList items={plan.matched_events} label="계획별 수행 기록">{pageItems => pageItems.map((event) => <section className="report-event" key={event.event_id}>
         <h4>{event.title} · {event.is_valid_evidence ? '유효 활동' : '유효 활동으로 집계되지 않음'}</h4>
         <p>{time(event.started_at)} · {STATUSES[event.event_status] || event.event_status}</p>
         <Link to={workflowPath('/my-compliance', { plantId: data.plant_id || plant.plant_id, planId: plan.plan_id, eventId: event.event_id })}>활동 상세 · 검토 결과</Link>
         {event.description && <p className="report-copy">{event.description}</p>}
-        {event.vision_evidence?.length ? event.vision_evidence.map((ev) => <Evidence key={ev.analysis_id} evidence={ev} plantId={data.plant_id || plant.plant_id} planId={plan.plan_id} />) : <p>연결된 AI 증빙이 없습니다.</p>}
-      </section>)}
-    </details>)}
+        {event.vision_evidence?.length ? <PagedList items={event.vision_evidence} label="활동 사진">{pageItems => pageItems.map((ev) => <Evidence key={ev.analysis_id} evidence={ev} plantId={data.plant_id || plant.plant_id} planId={plan.plan_id} />)}</PagedList> : <p>연결된 AI 증빙이 없습니다.</p>}
+      </section>)}</PagedList>}
+    </details>)}</PagedList>}
   </>
 }
 function ReportPreview({ query, onBusy, onGenerated }) {
@@ -144,21 +145,25 @@ function Archive({ plantId, refresh, reviewMode }) {
       : apiReportArchive(plantId, skip, controller.signal)
     request.then((data) => {
       if (!Array.isArray(data?.items) || !Number.isFinite(data.total)) throw new Error('보관 목록 응답 형식을 확인할 수 없습니다.')
-      if (!controller.signal.aborted) setState({ data })
+      if (controller.signal.aborted) return
+      if (!reviewId && skip > 0 && skip >= data.total) {
+        setSkip(Math.max(0, Math.ceil(data.total / REPORT_ARCHIVE_PAGE_SIZE) - 1) * REPORT_ARCHIVE_PAGE_SIZE)
+        return
+      }
+      setState({ data })
     }).catch((e) => { if (!controller.signal.aborted) setState({ error: message(e) }) })
     return () => controller.abort()
   }, [plantId, skip, reviewId, reload, refresh])
   return <section className="card" aria-label="보관된 PDF 보고서">
-    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2>{reviewId
-      ? <button className="icon-btn" onClick={() => setReviewId('')}>전체 보관 목록 보기</button>
-      : <button className="icon-btn" onClick={() => { setSkip(0); setReload((v) => v + 1) }}><RefreshCw size={14} /> 보관 목록 새로고침</button>}</div>
+    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2>{reviewId && <button className="icon-btn" onClick={() => setReviewId('')}>전체 보관 목록 보기</button>}</div>
     {reviewMode && hasPermission('report:approve') && <p className="workflow-next">각 파일의 승인 상태를 확인하고 <b>‘보고서 검토·서명’</b>을 누르세요. PDF 확인과 승인·반려 입력 화면이 열립니다.</p>}
     <p className="text-muted">선택한 발전소의 전체 기간 보고서입니다. 생성된 PDF는 생성 당시 내용을 유지합니다.</p>
     {state.loading ? <p role="status">보관 목록을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} retry={() => setReload((v) => v + 1)} /> : <>
       {!state.data.items.length ? <p>보관된 보고서가 없습니다.</p> : <ul className="report-archives">{state.data.items.filter(r => !reviewId || r.report_id === reviewId).map((report) => <li key={report.report_id}>
-        <div><strong>{report.period}</strong><p className="report-copy">{report.file_name}</p><p className="text-muted">발행 {time(report.issued_at)}</p></div><Download report={report} /><ReportApproval reportId={report.report_id} report={report} open={reviewId === report.report_id} onOpenChange={open => setReviewId(open ? report.report_id : '')} />
+        <div><strong>{report.period}</strong><p className="report-copy">{archivedReportFilename(report)}</p><p className="text-muted">발행 {time(report.issued_at)}</p></div><Download report={report} /><ReportApproval reportId={report.report_id} report={report} open={reviewId === report.report_id} onOpenChange={open => setReviewId(open ? report.report_id : '')} />
       </li>)}</ul>}
-      {!reviewId && state.data.total > 20 && <div className="report-row"><button className="icon-btn" disabled={!skip} onClick={() => setSkip(Math.max(0, skip - 20))}>이전</button><span>{Math.floor(skip / 20) + 1} / {Math.ceil(state.data.total / 20)} 페이지 · 총 {state.data.total}건</span><button className="icon-btn" disabled={skip + 20 >= state.data.total} onClick={() => setSkip(skip + 20)}>다음</button></div>}
+      {!reviewId && <ListPagination label="보고서 보관함" total={state.data.total} size={REPORT_ARCHIVE_PAGE_SIZE}
+        page={skip / REPORT_ARCHIVE_PAGE_SIZE + 1} onPageChange={n => setSkip((n - 1) * REPORT_ARCHIVE_PAGE_SIZE)} />}
     </>}
   </section>
 }

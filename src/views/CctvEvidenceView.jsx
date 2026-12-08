@@ -1,9 +1,10 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { ScanLine, Upload, Play, Square, Download, Tractor, Users, Camera, Film } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { apiGetPlants, apiVisionCameras, apiDetectTractor } from '../lib/api'
 import './CctvEvidenceView.css'
-import { canRunVision } from '../lib/uiPolicy'
+import { canReviewVision, canRunVision } from '../lib/uiPolicy'
 import VisionHistory from './VisionHistory'
 import { useSearchParams } from 'react-router-dom'
 import FarmingWorkflow, { PlanSummary } from '../components/FarmingWorkflow'
@@ -231,7 +232,7 @@ export default function CctvEvidenceView() {
     <FarmingWorkflow current="evidence" context={{ plantId, planId: plan.data?.plan_id }} />
     <CameraNav current="/cctv" plantId={plantId} planId={plan.data?.plan_id} />
     {requestedPlanId && <><QueryStatus state={plan} /><PlanSummary plan={plan.data} /></>}
-    <p className="workflow-next">분석 결과를 검수자가 확정하면 담당자가 증빙을 첨부해 영농활동을 제출할 수 있습니다. 증빙 검토와 활동 검토는 각각 진행됩니다.</p>
+    <p className="workflow-next">담당자가 사진을 확정하고 수행 기록에 첨부해 제출합니다. 검수자는 수행 내용과 첨부 사진을 함께 검토합니다.</p>
     {!authenticated && <div className="tractor-notice">실제 계정으로 로그인하면 접근 가능한 발전소의 영상을 분석할 수 있습니다.</div>}
     {canRun && authenticated && <button className="icon-btn" disabled={running || busy} onClick={() => {
       if (analyzing) video.current?.pause()
@@ -296,17 +297,17 @@ export default function CctvEvidenceView() {
       </section>
     </div>
     <section className="card"><div className="tractor-header"><h3>이번 세션 분석 로그</h3><span className="text-muted">최근 30개 프레임 · 로그를 클릭해 결과 확인</span></div>
-      {history.length ? <div className="tractor-log-list">{history.map((row, index) => <button type="button" className={`tractor-log ${displayedResult?.analysis_no === row.analysis_no ? 'selected' : ''}`} key={row.analysis_no} aria-pressed={displayedResult?.analysis_no === row.analysis_no} onClick={() => {
+      {history.length ? <PagedList items={history} label="촬영 분석 이력">{(pageItems, start) => <div className="tractor-log-list">{pageItems.map((row, index) => <button type="button" className={`tractor-log ${displayedResult?.analysis_no === row.analysis_no ? 'selected' : ''}`} key={row.analysis_no} aria-pressed={displayedResult?.analysis_no === row.analysis_no} onClick={() => {
         setSelectedResult(row)
         resultPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         resultPanel.current?.focus({ preventScroll: true })
       }}>
-        <img src={`data:image/jpeg;base64,${row.frame_base64}`} alt={`분석 로그 ${index + 1} 프레임`} />
-        <span className="tractor-log-order">#{row.analysis_no ?? history.length - index}</span>
+        <img src={`data:image/jpeg;base64,${row.frame_base64}`} alt={`분석 로그 ${start + index + 1} 프레임`} />
+        <span className="tractor-log-order">#{row.analysis_no ?? history.length - start - index}</span>
         <span className="tractor-log-body"><b>{row.video_position != null ? `녹화 ${row.video_position.toFixed(1)}초` : row.camera_id ? 'CCTV 프레임' : '이미지'}</b><small>{new Date(row.analyzed_at).toLocaleTimeString('ko-KR')} · 처리 {(row.inference_ms/1000).toFixed(1)}초</small><span><em>트랙터 {row.counts.tractor}</em><em>사람 {row.counts.person}</em></span></span>
-      </button>)}</div> : <div className="tractor-log-empty">분석을 시작하면 프레임 이미지와 탐지 결과가 로그에 추가됩니다.</div>}
+      </button>)}</div>}</PagedList> : <div className="tractor-log-empty">분석을 시작하면 프레임 이미지와 탐지 결과가 로그에 추가됩니다.</div>}
     </section>
-    </> : !canRun && <p role="status" className="tractor-notice">{hasPermission('vision:review') ? '저장된 분석 결과를 조회하고 검토할 수 있습니다. 이 계정에서는 분석을 실행하지 않습니다.' : '저장된 분석 결과를 조회할 수 있습니다.'}</p>}
+    </> : !canRun && <p role="status" className="tractor-notice">{canReviewVision(user) ? '저장된 분석 결과를 조회하고 검토할 수 있습니다. 이 계정에서는 분석을 실행하지 않습니다.' : '저장된 분석 결과를 조회할 수 있습니다.'}</p>}
     {authenticated && plantId && !(canRun && analyzing) && <VisionHistory key={`${user.userId}:${plantId}`} plantId={plantId} planId={plan.data?.plan_id} analysisId={params.get('evidence')} refresh={latestResult?.analysis_no} />}
     <p className="text-muted">트랙터·사람의 존재를 탐지하는 초기 모델입니다. 작업 여부·경운/파종 종류는 아직 판정하지 않습니다. 같은 대상이 여러 프레임에 나타나므로 이력을 작업 횟수로 합산하지 마세요.</p>
   </div>

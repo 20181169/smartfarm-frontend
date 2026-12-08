@@ -1,3 +1,10 @@
+import { riceCultivationNotes } from './riceCultivationNotes.js'
+
+export function guideTaskDescription(task, crop) {
+  const note = crop === '벼' && riceCultivationNotes[task.activity_type]
+  return [task.description?.trim(), note?.advice, note && `현장 기록 · ${note.record}`, note && `${note.source} · ${note.url}`].filter(Boolean).join('\n\n')
+}
+
 export function guideTaskDates(task, year) {
   const start = `${year}-${String(task.start_month).padStart(2, '0')}-01`
   const end = new Date(Date.UTC(year, task.end_month, 0)).toISOString().slice(0, 10)
@@ -5,7 +12,7 @@ export function guideTaskDates(task, year) {
 }
 export function guideForm(guide, year) {
   return { year, available_manpower: '', equipment: '', description: '', scheduleReason: '',
-    tasks: [...guide.current_version.tasks].sort((a, b) => a.display_order - b.display_order).map(task => ({ ...task, ...guideTaskDates(task, year) })) }
+    tasks: [...guide.current_version.tasks].sort((a, b) => a.display_order - b.display_order).map(task => ({ ...task, description: guideTaskDescription(task, guide.crop_name), ...guideTaskDates(task, year) })) }
 }
 export function planSubmissionPayload(form, guide, plantId) {
   const year = Number(form.year)

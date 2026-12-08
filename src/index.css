@@ -191,6 +191,10 @@ input, select, textarea { font-family: inherit; }
   transition: background 0.15s, color 0.15s;
 }
 .nav-link svg { width: 18px; height: 18px; flex-shrink: 0; }
+.nav-group-toggle { width: 100%; background: transparent; border: 0; font-family: inherit; }
+.nav-group-toggle .nav-chevron { width: 15px; margin-left: auto; }
+.nav-group-toggle[aria-expanded="false"] .nav-chevron { transform: rotate(-90deg); }
+.nav-children { list-style: none; margin: 2px 0 6px 20px; padding: 0 0 0 5px; border-left: 1px solid var(--border); }
 .nav-link:hover { background: var(--bg-subtle); color: var(--text); }
 .nav-link.active { background: var(--sage-soft); color: var(--sage-strong); font-weight: 700; }
 .nav-link.active::before {
@@ -385,7 +389,9 @@ table.data td strong, table.data th strong { color: var(--text); font-weight: 80
   padding: 6px 7px; background: var(--bg-card); cursor: pointer; transition: all 0.15s;
   display: flex; flex-direction: column; gap: 3px;
 }
-.cal-cell:hover { border-color: var(--sage); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.cal-cell > span { display: block; }
+button.cal-cell { font: inherit; text-align: start; }
+button.cal-cell:hover { border-color: var(--sage); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
 .cal-cell.empty { background: transparent; border: none; cursor: default; }
 .cal-cell .d-num { font-size: 12px; font-weight: 700; color: var(--text-2); }
 .cal-cell .d-gen { font-size: 13px; font-weight: 800; color: var(--blue); }
@@ -408,6 +414,13 @@ table.data td strong, table.data th strong { color: var(--text); font-weight: 80
 .text-emerald { color: var(--emerald); } .text-muted { color: var(--text-3); }
 .mono { font-variant-numeric: tabular-nums; }
 
+@media print {
+  body:has(> .daily-report-backdrop) > :not(.daily-report-backdrop) { display: none !important; }
+  .daily-report-backdrop { display: block; position: static; padding: 0; background: white; backdrop-filter: none; animation: none; }
+  .daily-report-backdrop .modal { max-height: none; max-width: none !important; overflow: visible; box-shadow: none; border: 0; animation: none; }
+  .daily-report-backdrop button { display: none; }
+}
+
 /* ------------------------------------------------------------- Responsive */
 @media (max-width: 900px) {
   :root { --sidebar-w: 0px; }
@@ -418,10 +431,10 @@ table.data td strong, table.data th strong { color: var(--text); font-weight: 80
   }
   .nav-drawer-handle svg { width: 20px; height: 20px; }
   .sidebar {
-    transform: translateX(-100%); transition: transform 0.25s ease;
+    visibility: hidden; transform: translateX(-100%); transition: transform 0.25s ease;
     width: 250px; box-shadow: var(--shadow-lg);
   }
-  .sidebar.open { transform: translateX(0); }
+  .sidebar.open { visibility: visible; transform: translateX(0); }
   .sidebar-backdrop.show { display: block; position: fixed; inset: var(--header-h) 0 0 0; z-index: 25; background: rgba(0,0,0,0.35); }
   .main { margin-left: 0; padding: calc(var(--header-h) + 16px) 14px 32px; }
   .brand-title { font-size: 14px; }
@@ -449,4 +462,16 @@ table.data td strong, table.data th strong { color: var(--text); font-weight: 80
 
 @media (max-width: 400px) {
   .brand img { display: none; }
+}
+
+.list-pager { display: flex; flex-direction: column; align-items: center; gap: 8px; grid-column: 1 / -1; width: 100%; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.list-pager-range { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.list-pager-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.list-pager button { min-width: 36px; min-height: 36px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-card); color: var(--text); cursor: pointer; }
+.list-pager button[aria-current] { background: #226d55; color: white; border-color: #226d55; }
+.list-pager button:disabled { opacity: .45; cursor: default; }
+.list-pager button:hover:not(:disabled):not([aria-current]) { background: var(--sage-soft); border-color: var(--border-strong); }
+.list-pager button:focus-visible { outline: 2px solid #226d55; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .list-pager button { min-height: 40px; }
 }

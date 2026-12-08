@@ -1,3 +1,4 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiCameraDevices, apiCameraPolicies, apiCameraPolicy, apiCreateCameraPolicy, apiFarmingPlans, apiUpdateCameraPolicy } from '../lib/api'
@@ -83,7 +84,7 @@ function PolicyPanel({ policyId, scope, devices, plans, onSaved }) {
   }, [policyId, scope.plantId])
   useEffect(() => { panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [policyId])
   const saved = policy => { setNotice('촬영 정책을 저장했습니다.'); state.reload(); onSaved(policy.policy_id) }
-  return <section ref={panel} className="card camera-panel" aria-label="촬영 정책 상세"><div className="workflow-card-heading"><h2>{policyId ? '촬영 정책 상세' : '새 촬영 정책'}</h2>{policyId && <button className="icon-btn" onClick={state.reload}>정책 새로고침</button>}</div>
+  return <section ref={panel} className="card camera-panel" aria-label="촬영 정책 상세"><div className="workflow-card-heading"><h2>{policyId ? '촬영 정책 상세' : '새 촬영 정책'}</h2></div>
     {notice && <p role="status">{notice}</p>}<QueryStatus state={state} />
     {!state.loading && !state.error && <CapturePolicyForm key={JSON.stringify(state.data)} policy={state.data} scope={scope} devices={devices} plans={plans} onSaved={saved} />}
   </section>
@@ -105,19 +106,19 @@ export default function CapturePoliciesView() {
   return <div className="view stack">
     <header><h1 className="view-title">자동 촬영 정책</h1><p className="view-sub">정기 촬영과 객체 감지에 따른 증빙 촬영을 설정합니다.</p></header>
     <CameraScope scope={scope} /><CameraNav current="/capture-policies" plantId={plantId} planId={params.get('plan')} />
-    <p className="workflow-next">서버가 촬영·분석한 최종 증빙은 AI 증빙 화면에서 확인합니다. 검수자가 증빙을 확정한 뒤 담당자가 활동을 제출하고, 활동 검토·계획 연결·보고서 승인을 각각 진행합니다.</p>
+    <p className="workflow-next">서버가 촬영·분석한 최종 증빙은 AI 증빙 화면에서 확인합니다. 담당자는 사진을 확정하고 수행 기록에 첨부해 제출합니다. 검수자는 수행 내용과 첨부 사진을 함께 확인합니다.</p>
     {selectedPlan && <PlanSummary plan={selectedPlan} />}
     {plantId && <><QueryStatus state={devices} /><QueryStatus state={plans} />
       {invalidPlan && <div className="workflow-warning" role="alert">연결할 계획을 찾을 수 없거나 취소된 계획입니다. 계획 화면에서 다시 선택해 주세요. <button className="icon-btn" onClick={() => setParams({ plant: plantId, ...(create ? { create: '1' } : {}) })}>계획 연결 해제</button></div>}
       {create && <button className="icon-btn" onClick={() => select(null)}>정책 목록으로</button>}
-      <div className="camera-layout">{!create && <section className="card camera-panel" aria-label="촬영 정책 목록"><div className="workflow-card-heading"><h2>촬영 정책</h2><button className="icon-btn" onClick={list.reload}>정책 목록 새로고침</button></div>
+      <div className="camera-layout">{!create && <section className="card camera-panel" aria-label="촬영 정책 목록"><div className="workflow-card-heading"><h2>촬영 정책</h2></div>
         {canCreate && <button className="btn-primary" onClick={() => select(null, true)}>새 촬영 정책</button>}
         <label className="camera-check" style={{ marginTop: 14 }}><input type="checkbox" checked={onlyEnabled} onChange={e => setOnlyEnabled(e.target.checked)} />사용 중인 정책만</label><QueryStatus state={list} />
         {visible?.length === 0 && <p>{list.data.length ? '조건에 맞는 정책이 없습니다.' : '등록된 촬영 정책이 없습니다.'}</p>}
-        <ul className="camera-list">{visible?.map(p => <li key={p.policy_id} aria-current={policyId === p.policy_id}>
+        <PagedList items={visible} label="촬영 정책" key={plantId + String(onlyEnabled)} selectedIndex={visible?.findIndex(p => p.policy_id === policyId)}>{pageItems => <ul className="camera-list">{pageItems?.map(p => <li key={p.policy_id} aria-current={policyId === p.policy_id}>
           <strong>{p.name}</strong><p>정책 {p.enabled ? '사용' : '비활성'} · 이벤트 감지 {p.event_check_enabled ? '사용' : '비활성'}</p><p>{activityTypeLabel(p.activity_type)} · {p.valid_from || '시작 제한 없음'} ~ {p.valid_to || '종료 제한 없음'}</p>
           <button className="icon-btn" onClick={() => select(p.policy_id)}>정책 상세 보기</button>
-        </li>)}</ul>
+        </li>)}</ul>}</PagedList>
         {hasPermission('camera_runtime:read') && <Link to={workflowPath('/camera-settings', { plantId, planId: params.get('plan') })}>카메라 등록 · 접속 설정</Link>}
       </section>}
         {(policyId || create && canCreate) && !devices.loading && !devices.error && !plans.loading && !plans.error && (!create || !invalidPlan) && <PolicyPanel key={`${user.userId}:${plantId}:${policyId || 'new'}:${params.get('plan') || ''}:${editor}`} policyId={policyId} scope={scope} devices={devices.data || []} plans={plans.data} onSaved={id => { list.reload(); if (create) select(id) }} />}

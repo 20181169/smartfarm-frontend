@@ -57,7 +57,7 @@ export default function AuthOverlay({ onClose, notice = '' }) {
     <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ maxWidth: 460 }}>
         <div style={{ textAlign: 'center', position: 'relative' }}>
-          <button className="modal-close" onClick={onClose} style={{ position: 'absolute', top: -4, right: -4 }}><X /></button>
+          <button className="modal-close" aria-label="닫기" onClick={onClose} style={{ position: 'absolute', top: -4, right: -4 }}><X /></button>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 6 }}>
             <h2 style={{ fontSize: 17, fontWeight: 800 }}>K 에너지 솔루션</h2>
           </div>

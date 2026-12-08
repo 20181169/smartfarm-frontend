@@ -7,6 +7,14 @@ export function Field({ label, children }) {
   const id = useId()
   return <div className="fw-field"><label htmlFor={id}>{label}</label>{Children.map(children, child => isValidElement(child) && ['input', 'select', 'textarea'].includes(child.type) ? cloneElement(child, { id }) : child)}</div>
 }
+export function PlanSelect({ workspace: w, disabled, onChange }) {
+  return <Field label="연결할 작업 계획"><select disabled={disabled} value={w.planId} onChange={e => onChange(e.target.value)}>
+    <option value="">계획 선택</option>
+    {w.plans.data?.map(plan => <option key={plan.plan_id} value={plan.plan_id}>
+      {plan.title} · {plan.planned_start_date}~{plan.planned_end_date}{plan.status === 'cancelled' ? ' · 취소됨' : ''}
+    </option>)}
+  </select></Field>
+}
 export function EvidencePhoto({ id, type = 'annotated' }) {
   const [state, setState] = useState({})
   useEffect(() => {

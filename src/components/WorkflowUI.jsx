@@ -1,3 +1,4 @@
+import PagedList from './PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { workflowError, workflowStates, workflowTime } from '../lib/workflow'
 import './Workflow.css'
@@ -65,8 +66,8 @@ export function MutationStatus({ state }) {
   return <>{state.error && <p role="alert" className="workflow-error">{state.error}</p>}{state.notice && <p role="status">{state.notice}</p>}</>
 }
 export function ReviewHistory({ items }) {
-  return <section aria-label="검토 이력"><h4>검토 이력</h4>{items.length ? <ol className="workflow-history">{items.map(r => <li key={r.review_id}>
+  return <section aria-label="검토 이력"><h4>검토 이력</h4>{items.length ? <PagedList items={items} label="검토 이력">{pageItems => <ol className="workflow-history">{pageItems.map(r => <li key={r.review_id}>
     <b>{workflowStates[r.previous_status] || r.previous_status} → {workflowStates[r.new_status] || r.new_status}</b>
-    <p>{r.comment || '의견 없음'}</p><small>{workflowTime(r.reviewed_at)} · 검토자 ID: {r.reviewer_user_id || '미등록'}</small>
-  </li>)}</ol> : <p>검토 이력이 없습니다.</p>}</section>
+    <p>{r.comment || '의견 없음'}</p><small>{workflowTime(r.reviewed_at)}{r.reviewer_name && ` · 검토자 ${r.reviewer_name}`}</small>
+  </li>)}</ol>}</PagedList> : <p>검토 이력이 없습니다.</p>}</section>
 }

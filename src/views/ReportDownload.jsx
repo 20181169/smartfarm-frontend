@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FileDown } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { apiDownloadFarmingReport, apiReportApproval } from '../lib/api'
+import { archivedReportFilename } from '../lib/workflow'
 
 export default function Download({ report, includeApproval = false }) {
   const { hasPermission } = useApp()
@@ -28,8 +29,7 @@ export default function Download({ report, includeApproval = false }) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = (report.file_name || `farming-report-${report.report_id}.pdf`).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-      if (includeApproval) link.download = link.download.replace(/\.pdf$/i, '') + '-승인기록.pdf'
+      link.download = archivedReportFilename(report, includeApproval)
       document.body.appendChild(link); link.click(); link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (e) {

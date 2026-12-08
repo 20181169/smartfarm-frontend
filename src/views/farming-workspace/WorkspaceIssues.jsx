@@ -1,3 +1,4 @@
+import PagedList from '../../components/PagedList'
 import { useState } from 'react'
 import { uid } from '../../lib/localFarming'
 import { Field, EvidencePhoto, dateTime, button } from './WorkspaceShared'
@@ -21,6 +22,6 @@ export default function WorkspaceIssues({ workspace: w }) {
       const next = [{ id: uid(), title: title.trim(), detail: detail.trim(), planId: w.planId || null, planTitle: w.plan?.title || '', evidenceId: evidenceId || null, at: new Date().toISOString() }, ...notes]
       try { localStorage.setItem(key, JSON.stringify(next)); setNotes(next); setError(''); close() } catch { setError('브라우저 저장 공간을 확인해 주세요. 메모를 저장하지 못했습니다.') }
     }}><Field label="현장 확인 메모 제목"><input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></Field><Field label="현장 확인 메모 내용"><textarea required maxLength={4000} rows={4} value={detail} onChange={e => setDetail(e.target.value)} /></Field><button className={button(true)} disabled={!!initial.error}>개인 현장 메모 저장</button></form>}
-    {error && <p role="alert" className="fw-error">{error}</p>}{!writing && notes.length === 0 && <p>저장된 개인 현장 메모가 없습니다.</p>}{!writing && notes.map(note => <article className="fw-record" key={note.id}><span className="fw-tag">이 브라우저의 개인 메모</span><h3>{note.title}</h3><p>{note.planTitle} · {dateTime(note.at)}</p><p className="fw-prewrap">{note.detail}</p>{note.evidenceId && w.hasPermission('vision:read') && <button className={button()} onClick={() => w.navigate({ tab: 'gallery', plan: note.planId, evidence: note.evidenceId })}>관련 사진 보기</button>}</article>)}
+    {error && <p role="alert" className="fw-error">{error}</p>}{!writing && notes.length === 0 && <p>저장된 개인 현장 메모가 없습니다.</p>}{!writing && <PagedList items={notes} label="개인 현장 메모">{pageItems => pageItems.map(note => <article className="fw-record" key={note.id}><span className="fw-tag">이 브라우저의 개인 메모</span><h3>{note.title}</h3><p>{note.planTitle} · {dateTime(note.at)}</p><p className="fw-prewrap">{note.detail}</p>{note.evidenceId && w.hasPermission('vision:read') && <button className={button()} onClick={() => w.navigate({ tab: 'gallery', plan: note.planId, evidence: note.evidenceId })}>관련 사진 보기</button>}</article>)}</PagedList>}
   </section>
 }

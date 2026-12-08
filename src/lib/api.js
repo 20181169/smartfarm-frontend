@@ -111,9 +111,11 @@ export const apiAssessmentPlants = (signal) => assessmentPages('/plants', {}, si
 export const apiGetRegions = (signal) => request('/regions', { signal })
 export const apiCropGuides = signal => assessmentPages('/crop-guides', {}, signal)
 export const apiCropGuide = (id, signal) => request(`/crop-guides/${encodeURIComponent(id)}`, { signal })
+export const apiCropGuideVersions = (id, signal) => request(`/crop-guides/${encodeURIComponent(id)}/versions`, { signal })
 export const apiPlanSubmissions = (plantId, signal) => assessmentPages('/farming-plan-submissions', { plant_id: plantId }, signal)
 export const apiCreatePlanSubmission = body => request('/farming-plan-submissions', { method: 'POST', body })
-export const apiVisionAnalyses = (plantId, skip = 0, signal, filters = {}) => request(`/vision/analyses?${new URLSearchParams({ plant_id: plantId, skip, limit: 20, ...filters })}`, { signal })
+export const VISION_PAGE_SIZE = 20
+export const apiVisionAnalyses = (plantId, skip = 0, signal, filters = {}, limit = VISION_PAGE_SIZE) => request(`/vision/analyses?${new URLSearchParams({ plant_id: plantId, skip, limit, ...filters })}`, { signal })
 export const apiReviewVision = (id, body) => request(`/vision/analyses/${encodeURIComponent(id)}/review`, { method: 'PATCH', body })
 export const apiFarmingPlans = (plantId, signal) => assessmentPages('/farming-plans', { plant_id: plantId }, signal)
 export const apiFarmingPlan = (id, signal) => request(`/farming-plans/${encodeURIComponent(id)}`, { signal })
@@ -175,7 +177,8 @@ const REPORTS = '/farming-plans/reports'
 export const apiReportPlants = (signal) => assessmentPages('/plants', {}, signal)
 export const apiFarmingReport = (params, signal) => request(`${REPORTS}/data?${new URLSearchParams(params)}`, { signal })
 export const apiGenerateFarmingReport = (params) => request(`${REPORTS}/generate?${new URLSearchParams(params)}`, { method: 'POST' })
-export const apiReportArchive = (plantId, skip = 0, signal) => request(`${REPORTS}/archive?${new URLSearchParams({ plant_id: plantId, skip, limit: 20 })}`, { signal })
+export const REPORT_ARCHIVE_PAGE_SIZE = 5
+export const apiReportArchive = (plantId, skip = 0, signal) => request(`${REPORTS}/archive?${new URLSearchParams({ plant_id: plantId, skip, limit: REPORT_ARCHIVE_PAGE_SIZE })}`, { signal })
 export async function apiArchivedReport(plantId, id, signal) {
   const item = await request(`${REPORTS}/archive/${encodeURIComponent(id)}`, { signal })
   if (item?.report_id !== id || item.plant_id !== plantId) throw new Error('현재 발전소에서 이 보고서를 확인할 수 없습니다.')

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { canReviewVision } from '../lib/uiPolicy'
 import { useApp } from '../context/useApp'
-import { apiVisionAnalyses, apiAssessmentAnalysis, apiReportEvidenceImage, apiVisionReviews, apiReviewVision, apiEvidenceUsage, apiCameraDevices } from '../lib/api'
+import { apiVisionAnalyses, apiAssessmentAnalysis, apiReportEvidenceImage, apiVisionReviews, apiReviewVision, apiEvidenceUsage, apiCameraDevices, VISION_PAGE_SIZE } from '../lib/api'
+import { ListPagination } from '../components/PagedList'
 import { Link } from 'react-router-dom'
 import { workflowPath } from '../lib/workflow'
 import { visionFilters } from '../lib/camera'
@@ -15,7 +17,7 @@ const sourceLabel = value => ({ camera: '카메라 촬영', upload: '직접 업�
 const cameraLabel = (id, devices) => !id ? '카메라 미지정' : devices?.find(d => d.device_id === id)?.name || `카메라 ID: ${id}`
 
 function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
-  const { hasPermission } = useApp()
+  const { user, hasPermission } = useApp()
   const [state, setState] = useState({ loading: true })
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState('')
@@ -52,7 +54,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
   }, [id, imageType])
   async function review(event) {
     event.preventDefault()
-    if (pending.current || !result || (result === 'rejected' && !comment.trim()) || !hasPermission('vision:review')) return
+    if (pending.current || !result || (result === 'rejected' && !comment.trim()) || !canReviewVision(user)) return
     pending.current = true; setSaving(true); setError(''); setNotice('')
     try {
       await apiReviewVision(id, { status: result, comment: comment.trim() || null })
@@ -65,7 +67,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
     {state.loading ? <p role="status">분석 결과를 불러오는 중입니다.</p> : state.error ? <div role="alert">{state.error}<button onClick={() => setReload(v => v + 1)}>다시 조회</button></div> : <>
       <h3>분석 결과 · {STATUS[state.data.status] || state.data.status}</h3>
       {usage.error && <QueryStatus state={usage} />}
-      <div className="workflow-next">{usage.data?.get(id) ? <>이 증빙은 <b>{usage.data.get(id).title}</b> 활동에 사용되었습니다. <Link to={workflowPath('/my-compliance', { plantId, planId, eventId: usage.data.get(id).event_id })}>활동 · 검토 결과 보기</Link></> : usage.data && state.data.status === 'confirmed' ? hasPermission('farming_activity:create') ? <Link className="btn-primary" to={workflowPath('/my-compliance', { plantId, planId, analysisId: id, create: true })}>이 증빙으로 활동 등록</Link> : <Link to={workflowPath('/my-compliance', { plantId, planId })}>영농활동 검토로 이동</Link> : state.data.status === 'confirmed' ? '증빙 사용 현황을 확인한 뒤 활동을 등록할 수 있습니다.' : '검수자가 증빙을 확정하면 담당자가 활동에 첨부할 수 있습니다.'}</div>
+      <div className="workflow-next">{usage.data?.get(id) ? <>이 증빙은 <b>{usage.data.get(id).title}</b> 활동에 사용되었습니다. <Link to={workflowPath('/my-compliance', { plantId, planId, eventId: usage.data.get(id).event_id })}>활동 · 검토 결과 보기</Link></> : usage.data && state.data.status === 'confirmed' ? hasPermission('farming_activity:create') ? <Link className="btn-primary" to={workflowPath('/my-compliance', { plantId, planId, analysisId: id, create: true })}>이 증빙으로 활동 등록</Link> : <Link to={workflowPath('/my-compliance', { plantId, planId })}>영농활동 검토로 이동</Link> : state.data.status === 'confirmed' ? '증빙 사용 현황을 확인한 뒤 활동을 등록할 수 있습니다.' : '담당자가 확정한 사진을 수행 기록에 첨부할 수 있습니다.'}</div>
       <div className="text-muted">{time(state.data.analyzed_at)} · {state.data.model_id}</div>
       <p>촬영: {time(state.data.captured_at)}</p>
       <p>{sourceLabel(state.data.source_type)} · {cameraLabel(state.data.camera_id, devices)}</p>
@@ -75,7 +77,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
       <div className="table-wrap"><table className="data"><thead><tr><th>탐지 대상</th><th>탐지 점수</th></tr></thead><tbody>{state.data.detections?.map((d,i) => <tr key={d.detection_id || i}><td>{{ tractor: '트랙터', person: '사람', car: '승용차', truck: '트럭' }[d.label] || d.label}</td><td>{Number.isFinite(d.confidence) ? d.confidence.toFixed(2) : '—'}</td></tr>)}</tbody></table></div>
       {!state.data.detections?.length && <p>탐지된 객체가 없습니다.</p>}
       <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
-      {hasPermission('vision:review') && <form onSubmit={review} className="stack vision-review-form">
+      {canReviewVision(user) && <form onSubmit={review} className="stack vision-review-form">
         <label className="field">검토 결과<select aria-label="영상 검토 결과" required value={result} disabled={saving} onChange={e => setResult(e.target.value)}><option value="">선택하세요</option>{['confirmed','rejected','pending'].map(value => <option key={value} value={value} disabled={state.data.status === value}>{STATUS[value]}</option>)}</select></label>
         <label className="field">검토 의견<textarea aria-label="영상 검토 의견" required={result === 'rejected'} value={comment} disabled={saving} maxLength={2000} rows={3} onChange={e => setComment(e.target.value)} /></label>
         <button className="btn-primary" disabled={saving || !result || (result === 'rejected' && !comment.trim())} type="submit">{saving ? '저장 중…' : '검토 결과 저장'}</button>
@@ -100,7 +102,9 @@ export default function VisionHistory({ plantId, planId, analysisId, refresh }) 
     const abort = new AbortController()
     setState({ loading: true })
     apiVisionAnalyses(plantId, skip, abort.signal, applied).then(data => {
-      if (!abort.signal.aborted) setState({ data })
+      if (abort.signal.aborted) return
+      if (skip > 0 && skip >= data.total) setSkip(Math.max(0, Math.ceil(data.total / VISION_PAGE_SIZE) - 1) * VISION_PAGE_SIZE)
+      else setState({ data })
     }).catch(e => { if (!abort.signal.aborted) setState({ error: message(e) }) })
     return () => abort.abort()
   }, [plantId, skip, reload, refresh, applied])
@@ -108,7 +112,7 @@ export default function VisionHistory({ plantId, planId, analysisId, refresh }) 
     <SavedAnalysis key={selected} id={selected} plantId={plantId} planId={planId} refresh={`${reload}:${refresh}`} onReviewed={() => setReload(v => v + 1)} devices={deviceState.data} />
   </section>
   return <section className="card" aria-label="저장된 분석 이력">
-    <div className="tractor-header"><h3>저장된 분석 이력</h3><button className="icon-btn" onClick={() => setReload(v => v + 1)}>이력 새로고침</button></div>
+    <div className="tractor-header"><h3>저장된 분석 이력</h3></div>
     <p className="camera-help">자동 촬영의 최종 증빙과 직접 업로드한 분석 결과를 조회합니다. 촬영일이 없으면 분석일로 검색합니다. 감지용 임시 프레임은 표시하지 않습니다.</p>
     <form className="workflow-form camera-filter" aria-label="증빙 검색" onSubmit={e => {
       e.preventDefault(); setFilterError('')
@@ -126,7 +130,8 @@ export default function VisionHistory({ plantId, planId, analysisId, refresh }) 
         {state.data.items.map(row => <tr key={row.analysis_id}><td>{time(row.captured_at)}</td><td>{time(row.analyzed_at)}</td><td>{cameraLabel(row.camera_id, deviceState.data)}<br />{sourceLabel(row.source_type)}</td><td>{STATUS[row.status] || row.status}</td><td>{row.detection_count ?? '—'}</td><td><button className="icon-btn" aria-pressed={selected === row.analysis_id} onClick={() => setSelected(row.analysis_id)}>결과 확인</button></td></tr>)}
       </tbody></table></div> : <p>저장된 분석 이력이 없습니다.</p>}
     </>}
-    <div className="tractor-buttons"><button className="icon-btn" disabled={skip === 0 || state.loading} onClick={() => { setSelected(''); setSkip(v => Math.max(0,v-20)) }}>이전</button><span>{Math.floor(skip/20)+1} 페이지</span><button className="icon-btn" disabled={!state.data || skip + 20 >= state.data.total || state.loading} onClick={() => { setSelected(''); setSkip(v => v+20) }}>다음</button></div>
+    {state.data && <ListPagination label="저장된 분석 이력" total={state.data.total} size={VISION_PAGE_SIZE}
+      page={skip / VISION_PAGE_SIZE + 1} onPageChange={n => setSkip((n - 1) * VISION_PAGE_SIZE)} />}
 
   </section>
 }

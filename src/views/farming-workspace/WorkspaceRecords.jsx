@@ -1,27 +1,66 @@
-import { useEffect, useState } from 'react'
+import PagedList from '../../components/PagedList'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, CalendarDays, ChevronRight, FileText } from 'lucide-react'
 import { apiAvailableEvidence, apiCreateActivity, apiResubmitActivity, apiFarmingActivity, apiActivityReviews, apiReviewActivity, apiFarmingPlan, apiPlanMatches, apiMatchesForPlans, apiMatchActivity } from '../../lib/api'
-import { activityPayload, activityStartFromEvidence, planActivityIssues, workflowDate } from '../../lib/workflow'
+import { activityPayload, activityStartFromEvidence, planActivityIssues, photoAttachmentIssue, workflowDate } from '../../lib/workflow'
 import { confirmActivityAndLink } from '../../lib/activityReview'
 import { QueryStatus, MutationStatus, ReviewHistory, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
 import { EvidenceDetail } from './WorkspaceGallery'
 import { Field, STATUS, EvidencePhoto, dateTime, button } from './WorkspaceShared'
+import RecordPhotos from './RecordPhotos'
 import WorkspaceAssessment from './WorkspaceAssessment'
 import EvidenceDuplicateNotice from './EvidenceDuplicateNotice'
 
 const api = { getActivity: apiFarmingActivity, getPlan: apiFarmingPlan, getMatches: apiPlanMatches, confirm: apiReviewActivity, link: apiMatchActivity }
 function RecordForm({ workspace: w }) {
   const [error, setError] = useState('')
+  const [selectedOnly, setSelectedOnly] = useState(false)
   const title = w.draft.title ?? (w.plan ? w.plan.title + ' 수행' : '')
   const description = w.draft.description ?? ''
   const mutation = useWorkflowMutation()
-  const available = useWorkflowQuery(signal => apiAvailableEvidence(w.plantId, w.editing?.event_id, signal), [w.plantId, w.editing?.event_id, w.version])
+  const canAttach = w.plan?.status === 'scheduled'
+  const available = useWorkflowQuery(signal => canAttach ? apiAvailableEvidence(w.plantId, w.editing?.event_id, signal) : Promise.resolve([]), [canAttach, w.plantId, w.editing?.event_id, w.version])
   const photos = w.selection.map(id => available.data?.find(p => p.analysis_id === id))
   const startedAt = activityStartFromEvidence(photos)
+  const evidenceDay = startedAt ? workflowDate(startedAt) : ''
+  const today = workflowDate()
+  const defaultDay = w.plan && (today < w.plan.planned_start_date || today > w.plan.planned_end_date) ? w.plan.planned_start_date : today
+  const workDay = w.draft.workDay ?? (evidenceDay || defaultDay)
+  const allDates = !!w.draft.allDates
+  const choices = (available.data || []).filter(photo => allDates || workflowDate(photo.captured_at || photo.analyzed_at || null) === workDay)
+  const listedPhotos = selectedOnly ? w.selection.map((id, index) => photos[index] || { analysis_id: id, unavailable: true }) : choices
+  function togglePhoto(id, selected) {
+    if (selected && w.selection.length === 1) setSelectedOnly(false)
+    w.setSelection(ids => selected ? ids.filter(value => value !== id) : [...ids, id])
+  }
+  const openOriginal = id => w.navigate({ tab: 'gallery', view: 'record-original', evidence: id, plan: w.planId })
   const planIssues = w.plan && available.data && photos.length && photos.every(Boolean)
     ? planActivityIssues(w.plan, { plant_id: w.plantId, activity_type: w.plan.activity_type, started_at: startedAt })
     : []
-  return <section className="fw-panel" aria-label="수행 내용 작성"><h2>{w.editing ? '반려된 수행 기록 보완' : '계획 단계별 수행 기록'}</h2><p className="fw-muted">선택한 작업 계획과 확정 사진을 연결해 검토를 요청합니다. 촬영 시각이 없는 업로드 사진에는 분석일이 적용됩니다.</p>
-    {w.editing && <ReviewHistory items={w.draft.reviews || []} />}<QueryStatus state={available} /><form className="fw-form" onSubmit={e => {
+  const selectedPhotoIssue = photos.filter(Boolean).map(photo => photoAttachmentIssue(photo, w.plan)).find(Boolean)
+  if (selectedPhotoIssue && !planIssues.length) planIssues.push(selectedPhotoIssue)
+  if (workDay && evidenceDay && workDay !== evidenceDay) planIssues.push(`선택한 증빙의 활동 시작일은 ${evidenceDay}입니다. 작업일 또는 첨부 사진을 확인해 주세요.`)
+  if (!canAttach) {
+    const scheduled = w.plans.data?.filter(plan => plan.status === 'scheduled')
+    return <section className="fw-panel fw-record-editor">
+      <h2>수행 기록 작성</h2>
+      <QueryStatus state={w.plans} />
+      {w.editing && scheduled && <p>수행 기록 상세에서 보완할 작업 계획을 다시 선택해 주세요.</p>}
+      {!w.editing && scheduled?.length > 0 && <Field label="작업 선택"><select value="" onChange={e => w.navigate({ plan: e.target.value })}>
+        <option value="">작업을 선택하세요</option>
+        {scheduled.map(plan => <option key={plan.plan_id} value={plan.plan_id}>{plan.title} · {plan.planned_start_date} ~ {plan.planned_end_date}</option>)}
+      </select></Field>}
+      {!w.editing && scheduled?.length === 0 && <p>수행 기록을 작성할 작업 계획이 없습니다.</p>}
+    </section>
+  }
+  return <section className="fw-panel fw-record-editor" aria-label="수행 내용 작성">
+    <header><h2>{w.plan.title} {w.editing ? '수행 기록 보완' : '수행 기록 작성'}</h2>
+      <p className="fw-muted">작업 기간 {w.plan.planned_start_date} ~ {w.plan.planned_end_date}</p>
+    </header>
+    {w.editing && <ReviewHistory items={w.draft.reviews || []} />}
+    <QueryStatus state={w.plans} /><QueryStatus state={available} />
+    <form className="fw-form" onSubmit={e => {
       e.preventDefault(); setError('')
       let payload
       try {
@@ -34,20 +73,66 @@ function RecordForm({ workspace: w }) {
         w.clearDraft(); w.changed(); w.navigate({ activity: activity.event_id, view: null, tab: 'records' })
       })
     }}><fieldset className="fw-live-fieldset" disabled={mutation.busy || available.loading || !!available.error}>
-      <p className="fw-guide-note">연결 기준: {w.plan?.title || '계획을 선택해 주세요.'}{w.plan && ` · ${w.plan.planned_start_date} ~ ${w.plan.planned_end_date}`}</p>
-      <Field label="수행 기록 제목"><input required maxLength={200} value={title} onChange={e => { const value = e.target.value; w.updateDraft(() => ({ title: value })) }} /></Field><Field label="수행 내용"><textarea required rows={4} maxLength={4000} value={description} onChange={e => { const value = e.target.value; w.updateDraft(() => ({ description: value })) }} /></Field>
-      <h3>확정된 사진 선택 · {w.selection.length}장</h3><div className="fw-live-evidence-options">{available.data?.map(p => <label className="fw-check" key={p.analysis_id}><input type="checkbox" aria-label={`수행 증빙 ${p.analysis_id}`} checked={w.selection.includes(p.analysis_id)} disabled={w.selection.length >= 100 && !w.selection.includes(p.analysis_id)} onChange={() => w.setSelection(previous => previous.includes(p.analysis_id) ? previous.filter(id => id !== p.analysis_id) : [...previous, p.analysis_id])} />{dateTime(p.captured_at || p.analyzed_at)} · 확정 사진</label>)}</div>
-      {available.data && w.selection.filter(id => !available.data.some(p => p.analysis_id === id)).map(id => <button key={id} type="button" className={button()} onClick={() => w.setSelection(ids => ids.filter(value => value !== id))}>사용할 수 없는 사진 제외 · {id}</button>)}
-      {startedAt && <p>활동 시작일 {workflowDate(startedAt)} · 선택한 사진 중 가장 이른 촬영일 또는 분석일 기준</p>}
-      {planIssues.length > 0 && <p role="alert">{planIssues.join(' · ')}</p>}
-      <div className="fw-thumbnails">{w.selection.map((id, index) => <figure key={id}>
-        <EvidencePhoto id={id} />
-        <figcaption><button type="button" className={button()} onClick={() => w.setSelection(ids => ids.filter(value => value !== id))}>사진 {index + 1} 제외</button></figcaption>
-      </figure>)}</div>
-      <EvidenceDuplicateNotice ids={w.selection} />
-      <div className="fw-actions"><button type="button" className={button()} onClick={() => w.navigate({ tab: 'gallery', plan: w.planId })}>갤러리에서 사진 선택</button><button type="submit" className={button(true)} disabled={!w.selection.length || !w.plan || !!planIssues.length || photos.some(p => !p)}>{w.editing ? '보완 후 다시 제출' : '수행 기록 제출'}</button><button type="button" className={button()} onClick={() => { w.clearDraft(); w.navigate({ view: null }) }}>작성 취소</button></div>
+      <Field label="작업일"><input required type="date" min={w.plan?.planned_start_date} max={w.plan?.planned_end_date} value={workDay}
+        onChange={e => { const workDay = e.target.value; setSelectedOnly(false); w.updateDraft(() => ({ workDay, allDates: false })) }} /></Field>
+      <section className="fw-record-evidence" aria-label="첨부 사진">
+        <PagedList key={selectedOnly ? 'selected' : allDates ? 'all' : workDay} items={listedPhotos} size={6} label="첨부 가능한 사진">{pageItems => <>
+        <div className="fw-record-evidence-head">
+          <h3>첨부 사진 <span>{w.selection.length}장</span></h3>
+          <div className="fw-actions">
+            {(selectedOnly || available.data && w.selection.some(id => !pageItems.some(photo => photo.analysis_id === id))) &&
+              <button type="button" className={button()} onClick={() => setSelectedOnly(!selectedOnly)}>{selectedOnly ? '사진 목록으로' : '선택한 사진 보기'}</button>}
+            {!selectedOnly && <button type="button" className={button()} aria-pressed={allDates} onClick={() => w.updateDraft(() => ({ allDates: !allDates }))}>{allDates ? '작업일 사진만 보기' : '다른 날짜에서 찾기'}</button>}
+          </div>
+        </div>
+        {startedAt && <p className="fw-record-date"><strong>활동 시작일 {workflowDate(startedAt)}</strong> · 가장 이른 촬영일 기준이며, 촬영일이 없으면 분석일을 사용합니다.</p>}
+        {planIssues.length > 0 && <p className="fw-error" role="alert">{planIssues.join(' · ')}</p>}
+        <EvidenceDuplicateNotice ids={w.selection} />
+        {available.data && !listedPhotos.length && <p className="fw-muted">{allDates ? '첨부 가능한 확정 사진이 없습니다.' : '이 작업일에 첨부할 수 있는 확정 사진이 없습니다.'}</p>}
+        <div className="fw-record-photo-grid">{pageItems.map(photo => {
+          const id = photo.analysis_id
+          const issue = photoAttachmentIssue(photo, w.plan)
+          const selected = w.selection.includes(id)
+          return <article className="fw-photo-card" key={id}>
+            <button type="button" className="fw-photo-open" aria-label={`사진 ${id} 원본 보기`} onClick={() => openOriginal(id)}>
+              <EvidencePhoto id={id} /><span className="fw-photo-type">원본 보기</span>
+            </button>
+            <div className="fw-photo-body"><p>{photo.unavailable ? '사용할 수 없는 사진' : `${photo.captured_at ? '촬영일' : '분석일 기준'} · ${dateTime(photo.captured_at || photo.analyzed_at)}`}</p>
+              <label className="fw-check"><input type="checkbox" aria-label={`수행 증빙 ${id}`} checked={selected} disabled={!selected && (!!issue || w.selection.length >= 100)}
+                onChange={() => togglePhoto(id, selected)} />{photo.unavailable ? '첨부 해제' : issue || '수행 기록에 첨부'}</label>
+            </div>
+          </article>
+        })}</div></>}</PagedList>
+      </section>
+      <Field label="수행 기록 제목"><input required maxLength={200} value={title} onChange={e => { const value = e.target.value; w.updateDraft(() => ({ title: value })) }} /></Field>
+      <Field label="수행 내용"><textarea required rows={4} maxLength={4000} value={description} onChange={e => { const value = e.target.value; w.updateDraft(() => ({ description: value })) }} /></Field>
+      <footer className="fw-record-submit">
+        <button type="button" className={button()} onClick={() => { w.clearDraft(); w.navigate({ view: null }) }}>작성 취소</button>
+        <button type="submit" className={button(true)} disabled={!w.selection.length || !w.plan || !!planIssues.length || photos.some(p => !p)}>{w.editing ? '보완 후 다시 제출' : '수행 기록 제출'}</button>
+      </footer>
     </fieldset></form>{error && <p className="fw-error" role="alert">{error}</p>}<MutationStatus state={mutation} />
   </section>
+}
+
+function PlanCandidates({ plans, record }) {
+  const candidates = plans.filter(plan => !planActivityIssues(plan, record).length)
+  const links = candidates.map(plan =>
+    <Link key={plan.plan_id} to={'/farming-workspace?' + new URLSearchParams({ tab: 'plan', plan: plan.plan_id })}>
+      <strong>{plan.title}</strong><small>계획 기간 {plan.planned_start_date} ~ {plan.planned_end_date}</small>
+    </Link>)
+  return <div className="review-plan-context">
+    {candidates.length > 1
+      ? <details><summary>연결 후보 계획 {candidates.length}건</summary>{links}</details>
+      : <><span>연결 후보 계획</span>{candidates.length ? links : <p>작업 유형과 작업일이 맞는 계획이 없습니다.</p>}</>}
+  </div>
+}
+
+function MatchedPlans({ matches, status, reviewer, emptyText = '미연결' }) {
+  if (reviewer) return <p className="fw-muted">연결된 계획: {matches.map(m => m.plan.title).join(', ') || emptyText}</p>
+  if (status !== 'confirmed' || !matches.length) return null
+  return <div className="fw-actions">{matches.map(({ plan }) =>
+    <Link key={plan.plan_id} className={button()} to={{ search: '?' + new URLSearchParams({ tab: 'plan', plan: plan.plan_id }) }}>{plan.title} 계획 보기</Link>
+  )}</div>
 }
 
 function RecordDetail({ id, workspace: w }) {
@@ -60,9 +145,11 @@ function RecordDetail({ id, workspace: w }) {
   const reviews = useWorkflowQuery(signal => apiActivityReviews(id, signal), [id, w.version, activity?.status, activity?.updated_at], true)
   const [target, setTarget] = useState(''), [correcting, setCorrecting] = useState(false)
   const [decision, setDecision] = useState(''), [comment, setComment] = useState(''), [evidence, setEvidence] = useState('')
+  const reviewForm = useRef(null)
   const mutation = useWorkflowMutation()
   const candidates = activity ? (w.plans.data || []).filter(plan => !planActivityIssues(plan, activity).length) : []
   const canReadLinks = w.hasPermission('farming_match:read') && w.hasPermission('farming_plan:read')
+  const reviewer = w.hasPermission('farming_activity:review') || w.hasPermission('farming_match:update')
   const knownLinks = w.context.data?.matches.filter(m => m.event_id === id) || []
   const relevantPlans = new Map(candidates.map(plan => [plan.plan_id, plan]))
   for (const match of knownLinks) relevantPlans.set(match.plan_id, match.plan)
@@ -82,6 +169,7 @@ function RecordDetail({ id, workspace: w }) {
   }, [activity?.status, activity?.updated_at])
   const canReview = w.hasPermission('farming_activity:review') && activity?.status === 'draft'
   const canLink = w.hasPermission('farming_match:update') && w.hasPermission('farming_match:read') && activity?.status === 'confirmed' && !!w.context.data && !matches.length
+  const reportPlan = matches.find(match => match.plan_id === w.planId) || matches[0]
   const canCorrect = w.hasPermission('farming_activity:review') && activity?.status === 'confirmed'
   const [revisionTarget, setRevisionTarget] = useState('')
   const scheduled = (w.plans.data || []).filter(p => p.status === 'scheduled')
@@ -104,16 +192,27 @@ function RecordDetail({ id, workspace: w }) {
     <button className={button()} onClick={() => setEvidence('')}>수행 기록 검토로 돌아가기</button>
     <EvidenceDetail key={evidence} id={evidence} workspace={w} />
   </section>
-  return <section className="fw-panel" aria-label="운영 수행 기록 상세"><QueryStatus state={state} />{activity && <>
-    <div className="fw-panel-head"><h2>{activity.title}</h2><span className="fw-tag">{STATUS[activity.status] || activity.status}</span></div><p>{dateTime(activity.started_at)}</p><p className="fw-prewrap">{activity.description}</p><p>연결된 계획: {matches.map(m => m.plan.title).join(', ') || (w.context.loading || links.loading ? '조회 중…' : links.error ? '확인 필요' : '미연결')}</p>
-    {links.error && <QueryStatus state={links} />}
-    {w.hasPermission('vision:read') ? <>
-      <div className="fw-gallery">{activity.evidence.map((p, index) => <article className="fw-photo-card" key={p.analysis_id}><button className="fw-photo-open" aria-label={`사진 ${index + 1} 상세`} onClick={() => setEvidence(p.analysis_id)}><EvidencePhoto id={p.analysis_id} /></button><div className="fw-photo-body"><p>사진 {index + 1} · {STATUS[p.vision_status] || p.vision_status} · {dateTime(p.evidence_at)}</p><button className={button()} onClick={() => setEvidence(p.analysis_id)}>이 사진 검토·이력</button></div></article>)}</div>
-      <EvidenceDuplicateNotice ids={activity.evidence.map(p => p.analysis_id)} />
-    </> : <p>사진을 확인하려면 증빙 조회 권한이 필요합니다.</p>}
-    <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
-    {activity.status === 'draft' && activity.updated_at && reviews.data?.some(r => r.new_status === 'cancelled') &&
-      <p>보완 후 검토 대기 · 최근 수정 {dateTime(activity.updated_at)}</p>}
+  return <section className="fw-panel fw-activity-detail" aria-label="운영 수행 기록 상세"><QueryStatus state={state} />{activity && <>
+    <header className="fw-activity-header">
+      <div className="fw-panel-head"><h2>{activity.title}</h2><span className="fw-tag" data-status={activity.status}>{STATUS[activity.status] || activity.status}</span></div>
+      <p><CalendarDays size={15} aria-hidden="true" />작업일 <time dateTime={activity.started_at}>{dateTime(activity.started_at)}</time></p>
+      {reportPlan && activity.status === 'confirmed' && w.hasPermission('report:read') && <button className={button(true) + ' fw-record-report'} onClick={() => w.navigate({ tab: 'reports', view: 'prepare', plan: reportPlan.plan_id })}><FileText size={16} />{w.hasPermission('report:generate') ? '기간 보고서 작성' : '기간별 이행 현황 조회'}</button>}
+      {canReview && <button type="button" className="fw-button fw-review-jump" onClick={() => { reviewForm.current?.focus(); reviewForm.current?.scrollIntoView({ block: 'nearest' }) }}>검토 결과 입력 <ChevronRight size={15} aria-hidden="true" /></button>}
+    </header>
+    <section className="fw-activity-notes">
+      <h3>수행 내용</h3>
+      <p className="fw-prewrap">{activity.description || '등록된 수행 내용이 없습니다.'}</p>
+      <div className="fw-record-resources">
+        {w.hasPermission('vision:read')
+          ? <RecordPhotos photos={activity.evidence} onDetail={setEvidence} />
+          : <span className="fw-muted">사진 조회 권한이 없습니다.</span>}
+
+    {canReadLinks && <MatchedPlans matches={matches} status={activity.status} reviewer={reviewer}
+      emptyText={w.context.loading || links.loading ? '조회 중…' : w.context.error || links.error ? '확인 필요' : '미연결'} />}
+      </div>
+    {(reviewer || activity.status === 'confirmed') && links.error && <QueryStatus state={links} />}
+    {w.hasPermission('vision:read') && <EvidenceDuplicateNotice ids={activity.evidence.map(p => p.analysis_id)} />}
+    </section>
     {activity.status === 'cancelled' && w.hasPermission('farming_activity:update') && <>
       <Field label="보완할 작업 계획"><select value={revisionPlan} onChange={e => setRevisionTarget(e.target.value)}><option value="">계획 선택</option>{scheduled.map(p => <option key={p.plan_id} value={p.plan_id}>{p.title}</option>)}</select></Field>
       <button className={button(true)} disabled={!revisionPlan} onClick={() => {
@@ -122,7 +221,9 @@ function RecordDetail({ id, workspace: w }) {
       }}>수행 기록 보완·재제출</button>
     </>}
     {canCorrect && <button className={button()} onClick={() => { setCorrecting(v => !v); setComment('') }}>{correcting ? '보완 요청 닫기' : '확정 취소·보완 요청'}</button>}
-    {(canReview || canLink || correcting) && <form className="fw-form" onSubmit={e => { e.preventDefault(); save() }}><fieldset className="fw-live-fieldset" disabled={mutation.busy}>
+    {(canReview || canLink || correcting) && <form ref={reviewForm} tabIndex={-1} className="fw-form fw-review-decision" onSubmit={e => { e.preventDefault(); save() }}>
+      <h3>{correcting ? '보완 요청' : canReview ? '수행 기록 검토' : '계획 연결'}</h3>
+      <fieldset className="fw-live-fieldset" disabled={mutation.busy}>
       {canReview && <Field label="수행 기록 검토 결과"><select required value={decision} onChange={e => setDecision(e.target.value)}>
         <option value="">결과 선택</option><option value="confirmed">확정</option><option value="cancelled">반려</option>
       </select></Field>}
@@ -131,33 +232,66 @@ function RecordDetail({ id, workspace: w }) {
         {candidates.map(p => <option key={p.plan_id} value={p.plan_id}>{p.title} · {p.planned_start_date} ~ {p.planned_end_date}</option>)}
       </select></Field>}
       {correcting && <p>이 활동은 반려 상태가 됩니다. 담당자가 보완해 재제출하면 다시 검토하고 계획에 연결하세요.</p>}
-      <Field label="수행 기록 검토 의견"><textarea maxLength={2000} rows={3} required={returning} value={comment} onChange={e => setComment(e.target.value)} /></Field>
+      <Field label="수행 기록 검토 의견"><textarea maxLength={2000} rows={3} placeholder={returning ? '보완이 필요한 내용을 입력하세요 (필수)' : '검토 의견 입력 (선택)'} required={returning} value={comment} onChange={e => setComment(e.target.value)} /></Field>
       <button className={button(true)} disabled={!canSave || !!state.error || links.loading || !!links.error || w.context.loading || !!w.context.error}>{correcting ? '사유를 기록하고 확정 취소' : canReview ? '수행 기록 검토 저장' : '계획 연결 다시 시도'}</button>
     </fieldset></form>}
-    <MutationStatus state={mutation} />{matches[0] && activity.status === 'confirmed' && <button className={button()} onClick={() => w.navigate({ tab: 'reports', view: 'prepare', plan: matches[0].plan_id })}>보고서로 이어가기</button>}
+    <MutationStatus state={mutation} />
+    <div className="fw-activity-history">
+    <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
+    {activity.status === 'draft' && activity.updated_at && reviews.data?.some(r => r.new_status === 'cancelled') &&
+      <p>보완 후 검토 대기 · 최근 수정 {dateTime(activity.updated_at)}</p>}
+    </div>
   </>}</section>
 }
 
 export default function WorkspaceRecords({ workspace: w }) {
-  const [filter, setFilter] = useState(w.hasPermission('farming_activity:review') ? 'draft' : '')
+  const scoped = w.params.get('scope') === 'plan'
+  const canReadLinks = w.hasPermission('farming_match:read') && w.hasPermission('farming_plan:read')
+  const scope = scoped ? 'plan' : 'plant'
+  const reviewer = w.hasPermission('farming_activity:review')
+  const [filters, setFilters] = useState({ plan: '', plant: reviewer ? 'draft' : '' })
+  const showCandidates = reviewer && w.hasPermission('farming_plan:read')
+  const filter = filters[scope]
   const canCreate = (w.hasPermission('farming_activity:create') || w.editing && w.hasPermission('farming_activity:update')) && w.hasPermission('vision:read') && w.hasPermission('farming_plan:read')
-  const visible = w.events.data?.filter(e => !filter || e.status === filter)
+  const matches = w.context.data?.scopePlanId === (scoped ? w.planId : undefined) ? w.context.data?.matches : undefined
+  const linkedIds = new Set(matches?.map(match => match.event_id))
+  const records = scoped ? matches && w.events.data?.filter(e => linkedIds.has(e.event_id)) : w.events.data
+  const visible = filter ? records?.filter(e => e.status === filter) : records
   const activityId = w.params.get('activity')
+  const hasDraft = Object.keys(w.draft).length > 0
   const list = () => w.navigate({ view: null, activity: null })
-  const back = <button className={button()} onClick={list}>수행 기록 목록으로</button>
-  if (canCreate && w.view === 'write' && (!activityId || w.editing?.event_id === activityId)) return <div className="fw-live-stack">{back}
+  const back = <button className={button()} onClick={list}><ArrowLeft size={16} aria-hidden="true" />수행 기록 목록으로</button>
+  if (canCreate && w.view === 'write' && (!activityId || w.editing?.event_id === activityId)) return <div className="fw-live-stack fw-record-write">{back}
     <RecordForm key={w.planId} workspace={w} />
   </div>
   if (w.view === 'assess' && w.hasPermission('farming_assessment:read')) return <div className="fw-live-stack">{back}
     {w.plan ? <WorkspaceAssessment key={w.planId} workspace={w} /> : <p>평가할 작업 계획을 선택해 주세요.</p>}
   </div>
-  if (activityId) return <div className="fw-live-stack">{back}<RecordDetail key={activityId} id={activityId} workspace={w} /></div>
+  if (activityId) return <div className="fw-live-stack fw-activity-page">{back}<RecordDetail key={activityId} id={activityId} workspace={w} /></div>
   return <div className="fw-live-stack">
-    <div className="fw-actions">{canCreate && <button className={button(true)} onClick={() => w.navigate({ view: 'write' })}>{w.draft.title || w.draft.description || w.selection.length ? '작성 이어가기' : '수행 기록 작성'}</button>}
+    <div className="fw-actions">{canCreate && <button className={button(true)} onClick={() => w.navigate({ view: 'write', plan: scoped || hasDraft ? w.planId : '' })}>{hasDraft ? '작성 이어가기' : '수행 기록 작성'}</button>}
       {w.hasPermission('farming_assessment:read') && <button className={button()} onClick={() => w.navigate({ view: 'assess' })}>작업 계획 이행 평가</button>}
     </div>
-    <section className="fw-panel"><div className="fw-panel-head"><h2>{w.hasPermission('farming_activity:review') ? '제출된 수행 기록 검토' : '제출한 수행 기록'}</h2><button className={button()} onClick={w.changed}>수행 기록 새로고침</button></div><Field label="수행 기록 상태"><select value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option><option value="draft">검토 대기</option><option value="confirmed">확정</option><option value="cancelled">반려</option></select></Field><QueryStatus state={w.events} /><QueryStatus state={w.context} />
-      {visible?.length === 0 && <p>조건에 맞는 수행 기록이 없습니다.</p>}{visible?.map(a => <article className="fw-record" key={a.event_id}><span className="fw-tag">{STATUS[a.status]}</span><h3>{a.title}</h3><p>{dateTime(a.started_at)} · 증빙 {a.evidence_count}장</p><p className="fw-muted">{w.context.data?.matches.filter(m => m.event_id === a.event_id).map(m => m.plan.title).join(', ') || '계획 미연결'}</p><button className={button()} onClick={() => w.navigate({ activity: a.event_id })}>수행 기록 상세·검토</button></article>)}
+    <section className="fw-panel"><div className="fw-panel-head"><h2>{scoped ? '이 계획의 수행 기록' : '발전소 전체 수행 기록'}</h2>
+      {((canReadLinks && w.plan) || scoped) && <button className={button()} onClick={() => w.navigate({ scope: scoped ? null : 'plan', plan: w.planId })}>{scoped ? '발전소 전체 기록 보기' : '선택한 계획의 기록 보기'}</button>}
+    </div>
+      {scoped && w.plan && <p>{w.plan.title} · {w.plan.planned_start_date} ~ {w.plan.planned_end_date}</p>}
+      {reviewer ? <div className="fw-review-filters" role="group" aria-label="수행 기록 상태">
+        {['draft', 'confirmed', 'cancelled', ''].map(status => <button type="button" key={status} aria-pressed={filter === status}
+          onClick={() => setFilters({ ...filters, [scope]: status })}>{STATUS[status] || '전체'} {records && <strong>{status ? records.filter(row => row.status === status).length : records.length}</strong>}</button>)}
+      </div> : <Field label="수행 기록 상태"><select value={filter} onChange={e => setFilters({ ...filters, [scope]: e.target.value })}><option value="">전체</option><option value="draft">검토 대기</option><option value="confirmed">확정</option><option value="cancelled">반려</option></select></Field>}
+      <QueryStatus state={w.events} /><QueryStatus state={w.context} />
+      {showCandidates && visible?.some(a => a.status === 'draft') && <QueryStatus state={w.plans} />}
+      {scoped && !canReadLinks && <p>이 계획의 수행 기록 연결을 조회할 권한이 없습니다.</p>}
+      {visible?.length === 0 && <p>{scoped && !filter ? '이 계획에 연결된 수행 기록이 없습니다.' : '조건에 맞는 수행 기록이 없습니다.'}</p>}
+      <PagedList items={visible} label="수행 기록" key={scope + w.planId + filter}>{pageItems => pageItems?.map(a => <article className={reviewer ? 'fw-record fw-review-row' : 'fw-record'} key={a.event_id}>
+        <span className="fw-tag">{STATUS[a.status]}</span><h3>{a.title}</h3><p>작업일 {dateTime(a.started_at)} · 증빙 {a.evidence_count}장</p>
+        {canReadLinks && matches && <MatchedPlans matches={matches.filter(m => m.event_id === a.event_id)} status={a.status}
+          reviewer={w.hasPermission('farming_activity:review') || w.hasPermission('farming_match:update')} />}
+        {showCandidates && a.status === 'draft' && w.plans.data && !w.plans.error && !w.plans.loading &&
+          <PlanCandidates plans={w.plans.data} record={a} />}
+        <button className={button()} onClick={() => w.navigate({ activity: a.event_id })}>수행 기록 상세·검토</button>
+      </article>)}</PagedList>
     </section>
   </div>
 }

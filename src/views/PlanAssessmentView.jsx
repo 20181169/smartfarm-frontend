@@ -1,5 +1,6 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
-import { ClipboardCheck, RefreshCw } from 'lucide-react'
+import { ClipboardCheck } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import {
   apiAssessmentPlants, apiFarmingPlans, apiFarmingPlan, apiPlanMatches, apiPlanPreview,
@@ -92,7 +93,7 @@ function Activity({ match, valid, invalid, plan }) {
     {canRead && <Link className="icon-btn" to={workflowPath('/my-compliance', { plantId: plan.plant_id, planId: plan.plan_id, eventId: match.event_id })}>활동 상세 · 검토 이력</Link>}
     {opened && (state.loading ? <p role="status">활동을 불러오는 중입니다.</p> : state.error ? <Failure error={state.error} retry={() => setReload((v) => v + 1)} /> : <>
       <p className="assessment-copy">{state.data.description || '활동 설명이 없습니다.'}</p>
-      {state.data.evidence?.length ? state.data.evidence.map((ev) => <Evidence key={ev.analysis_id} evidence={ev} />) : <p>연결된 영상 증빙이 없습니다.</p>}
+      {state.data.evidence?.length ? <PagedList items={state.data.evidence} label="활동 증빙">{(pageItems, start) => pageItems.map((ev) => <Evidence key={ev.analysis_id} evidence={ev} />)}</PagedList> : <p>연결된 영상 증빙이 없습니다.</p>}
     </>)}
   </div>
 }
@@ -153,7 +154,7 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
   return <>
     <FarmingWorkflow current="plan" context={context} />
     <div className="card">
-      <div className="assessment-row"><h2 style={{ fontSize: 18 }}>{plan.title}</h2><button className="icon-btn" disabled={saving || actionBusy} onClick={() => setReload((v) => v + 1)}><RefreshCw size={14} /> 평가 새로고침</button></div>
+      <div className="assessment-row"><h2 style={{ fontSize: 18 }}>{plan.title}</h2></div>
       <p className="text-muted">{activityTypeLabel(plan.activity_type)} · {plan.planned_start_date} ~ {plan.planned_end_date} · {plan.status === 'cancelled' ? '취소된 계획' : '등록된 계획'}</p>
       {plan.description && <p className="assessment-copy">{plan.description}</p>}
       <div className="workflow-actions" style={{ margin: '14px 0' }}>
@@ -177,7 +178,7 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
       <section className="card" aria-label="연결된 활동 및 증빙">
         <h3 className="card-title">연결된 활동 · 증빙 ({matches.length}건)</h3>
         <p className="view-sub">증빙 유효 여부는 현재 계획 평가에 반영된 서버 조회 결과입니다.</p>
-        {!canReadMatches ? <p>계획에 연결된 활동을 조회할 권한이 없습니다.</p> : matches.length ? matches.map((match) => <Activity key={match.match_id} plan={plan} match={match} valid={validIds.has(match.event_id)} invalid={match.event_status === 'cancelled'} />)
+        {!canReadMatches ? <p>계획에 연결된 활동을 조회할 권한이 없습니다.</p> : matches.length ? <PagedList items={matches} label="계획 연결 활동">{pageItems => pageItems.map((match) => <Activity key={match.match_id} plan={plan} match={match} valid={validIds.has(match.event_id)} invalid={match.event_status === 'cancelled'} />)}</PagedList>
           : <p>이 계획에 연결된 영농활동이 없습니다.</p>}
       </section>
       {!action && <section className="card" aria-label="평가 입력">
@@ -197,12 +198,12 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
     </div>
     <section className="card" aria-label="평가 이력">
       <h3 className="card-title">평가 이력 ({history.length}건)</h3>
-      {history.length ? <ol className="assessment-history">{history.map((entry) => <li key={entry.assessment_id}>
+      {history.length ? <PagedList items={history} label="평가 이력">{pageItems => <ol className="assessment-history">{pageItems.map((entry) => <li key={entry.assessment_id}>
         <div className="assessment-row"><b>{RESULTS[entry.previous_result] || '미평가'} → {RESULTS[entry.new_result] || entry.new_result}</b><time>{fmtTime(entry.assessed_at)}</time></div>
         <p className="assessment-copy">{entry.comment || '의견 없음'}</p>
         <div className="text-muted">평가 당시 유효 활동 {entry.valid_event_count}건 · 무효화 {entry.invalidated_event_count}건</div>
-        <div className="assessment-copy text-muted">평가자 ID: {entry.reviewer_user_id || '확인 불가'}</div>
-      </li>)}</ol> : <p>아직 등록된 평가가 없습니다. 미평가 상태는 미이행 판정과 다릅니다.</p>}
+        {entry.reviewer_name && <div className="assessment-copy text-muted">평가자 {entry.reviewer_name}</div>}
+      </li>)}</ol>}</PagedList> : <p>아직 등록된 평가가 없습니다. 미평가 상태는 미이행 판정과 다릅니다.</p>}
     </section>
   </>
 }
@@ -251,7 +252,6 @@ function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSel
               {!plans?.length && <option value="">{planError ? '조회 실패' : plans ? '등록된 계획 없음' : '불러오는 중…'}</option>}
               {plans?.map((p) => <option key={p.plan_id} value={p.plan_id}>{p.title} ({p.planned_start_date} ~ {p.planned_end_date}){p.status === 'cancelled' ? ' · 취소' : ''}</option>)}
             </select></label>
-            <button className="icon-btn" disabled={busy || !plantId} onClick={() => { setPlanId(''); setPlanReload((v) => v + 1) }}><RefreshCw size={14} /> 계획 목록 새로고침</button>
           </div>
           {planError && <Failure error={planError} retry={() => setPlanReload((v) => v + 1)} />}
           {plans && !plans.length && <p>이 발전소에 등록된 영농계획이 없습니다.</p>}
@@ -262,7 +262,7 @@ function AssessmentWorkspace({ initialPlantId, requestedPlanId, canAssess, onSel
       disabled={busy || !plantList.some(p => p.id === plantId)} onClick={() => {
         selectPlant(plantId)
         navigate('/farming-workspace?tab=plan&view=new-plan')
-      }}>새 연간계획 작성</button>}
+      }}>가이드로 영농계획 작성</button>}
     {plantId && planId && <PlanDetail key={`${plantId}:${planId}`} planId={planId} canAssess={canAssess} onBusy={setBusy} onPlanChanged={id => { updatedPlan.current = id; setPlanNotice('계획 변경사항을 반영했습니다.'); setPlanReload(v => v + 1) }} />}
   </>
 }

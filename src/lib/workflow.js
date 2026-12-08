@@ -58,6 +58,14 @@ export function activityStartFromEvidence(rows) {
     .filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0]
 }
 
+export function photoAttachmentIssue(photo, plan) {
+  if (!plan) return '계획 선택 후 첨부 가능'
+  const day = workflowDate(photo.captured_at || photo.analyzed_at || null)
+  if (!day) return '사진 날짜 미확인 · 첨부 불가'
+  if (day < plan.planned_start_date || day > plan.planned_end_date) return '계획 기간 밖 · 첨부 불가'
+  return ''
+}
+
 export function countReportActivitiesInPeriod(plans, from, to) {
   const ids = new Set()
   for (const plan of plans || []) {
@@ -88,4 +96,12 @@ export function workflowPath(path, context = {}) {
   const params = new URLSearchParams()
   for (const [key, query] of Object.entries(keys)) if (context[key]) params.set(query, context[key] === true ? '1' : context[key])
   return path + (params.size ? `?${params}` : '')
+}
+export const archivedReportTitle = report => report.title?.trim() || report.report_title?.trim() || '영농이행 점검 보고서'
+
+export function archivedReportFilename(report, includeApproval = false) {
+  const title = archivedReportTitle(report).replace(/\.pdf$/i, '')
+  const period = report.period?.trim().replace(/\s*~\s*/g, '~')
+  const name = [title, period].filter(Boolean).join('_').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+  return name + (includeApproval ? '-승인기록.pdf' : '.pdf')
 }

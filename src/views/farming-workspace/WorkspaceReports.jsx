@@ -1,10 +1,12 @@
-import { useState } from 'react'
-import { apiArchivedReport, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive } from '../../lib/api'
-import { countReportActivitiesInPeriod, workflowDate } from '../../lib/workflow'
-import { QueryStatus, MutationStatus, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
+import PagedList, { ListPagination } from '../../components/PagedList'
+import { useEffect, useRef, useState } from 'react'
+import { apiActivityReviews, apiFarmingActivity, apiArchivedReport, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, REPORT_ARCHIVE_PAGE_SIZE } from '../../lib/api'
+import { countReportActivitiesInPeriod, workflowDate, workflowTime, archivedReportTitle } from '../../lib/workflow'
+import { QueryStatus, MutationStatus, ReviewHistory, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
 import ReportApproval from '../ReportApproval'
-import Download from '../ReportDownload'
-import { Field, button } from './WorkspaceShared'
+import { ArrowLeft, ChevronDown, ChevronRight, FileText, X } from 'lucide-react'
+import RecordPhotos from './RecordPhotos'
+import { Field, STATUS, button } from './WorkspaceShared'
 
 export default function WorkspaceReports({ workspace: w }) {
   const preparing = w.view === 'prepare'
@@ -15,11 +17,13 @@ export default function WorkspaceReports({ workspace: w }) {
     w.navigate({ view: null, report: id, offset: null })
     w.changed()
   }} />
-  return <ReportArchive key={reviewId || 'list'} workspace={w} reviewId={reviewId} created={created} />
+  const offset = Number(w.params.get('offset'))
+  const page = Number.isSafeInteger(offset) && offset > 0 ? Math.floor(offset / REPORT_ARCHIVE_PAGE_SIZE) + 1 : 1
+  return <ReportArchive key={reviewId || page} workspace={w} reviewId={reviewId} created={created} page={page} />
 }
 
-function ReportArchive({ workspace: w, reviewId, created }) {
-  const skip = Math.max(0, Number.parseInt(w.params.get('offset'), 10) || 0)
+function ReportArchive({ workspace: w, reviewId, created, page }) {
+  const skip = (page - 1) * REPORT_ARCHIVE_PAGE_SIZE
   const archive = useWorkflowQuery(async signal => {
     if (!reviewId) return apiReportArchive(w.plantId, skip, signal)
     const item = await apiArchivedReport(w.plantId, reviewId, signal)
@@ -27,32 +31,41 @@ function ReportArchive({ workspace: w, reviewId, created }) {
   }, [w.plantId, skip, reviewId, w.version], true, { pollWhileVisible: !reviewId })
   const showList = () => w.navigate({ report: null })
   const rows = archive.data?.items || []
-  return <section className="fw-panel" aria-label="운영 보고서 보관함">
-    <div className="fw-panel-head"><h2>보고서 검토·서명·다운로드</h2>
-      {!reviewId && <div className="fw-actions">
-        <button className={button(true)} onClick={() => w.navigate({ view: 'prepare' })}>{w.hasPermission('report:generate') ? '기간 조회·보고서 작성' : '기간별 이행 현황 조회'}</button>
-        <button className={button()} onClick={archive.reload}>보고서 보관함 새로고침</button>
-      </div>}
-    </div>
-    <p className="fw-muted">{reviewId ? '선택한 파일의 원문과 승인 이력을 확인하세요.' : '현재 발전소에 보관된 전체 기간의 보고서입니다.'}</p>
+  const total = archive.data?.total
+  const lastPage = Math.max(1, Math.ceil(total / REPORT_ARCHIVE_PAGE_SIZE))
+  useEffect(() => {
+    if (!reviewId && page > lastPage) w.navigate({ offset: (lastPage - 1) * REPORT_ARCHIVE_PAGE_SIZE || null })
+  }, [reviewId, page, lastPage, w.navigate])
+  if (reviewId) return <section className="fw-panel approval-page fw-report-page" aria-label="운영 보고서 보관함">
+    <button type="button" className="approval-back" onClick={showList}><ArrowLeft size={16} />보고서 목록으로</button>
     <QueryStatus state={archive} />
-    {!archive.loading && !archive.error && !rows.length && <p>보관된 보고서가 없습니다.</p>}
+    {rows.map(item => <article key={item.report_id} aria-label={'보관 보고서 ' + item.report_id}>
+      {created === item.report_id && <p className="fw-notice">새로 생성한 보고서입니다.</p>}
+      <ReportApproval standalone open reportId={item.report_id} report={item} refreshKey={w.version} onOpenPlan={() => w.go('records')} />
+    </article>)}
+  </section>
+  return <section className="fw-panel fw-report-page" aria-label="운영 보고서 보관함">
+    <div className="fw-panel-head"><div><h2>영농이행 보고서</h2>
+      <p>{w.plant.name}{Number.isInteger(total) && ` · 총 ${total}건`}</p></div>
+      <div className="fw-actions">
+        <button className={button(true)} onClick={() => w.navigate({ view: 'prepare' })}>{w.hasPermission('report:generate') ? '보고서 작성' : '기간별 이행 현황 조회'}</button>
+      </div>
+    </div>
+    <QueryStatus state={archive} />
+    {!archive.loading && !archive.error && !rows.length && page === 1 && <p>보관된 보고서가 없습니다.</p>}
+    {rows.length > 0 && <div className="fw-archive-columns" aria-hidden="true"><span>보고서 제목</span><span>검토 상태</span><span>작업</span></div>}
     {rows.map(item =>
-      <article className="fw-record" key={item.report_id} aria-label={'보관 보고서 ' + item.report_id}>
-        <span className="fw-tag">{item.period}</span><h3>{item.file_name}</h3>
-        {created === item.report_id && <p className="fw-notice">새로 생성한 보고서입니다.</p>}
-        <Download report={item} />
-        <ReportApproval reportId={item.report_id} report={item} refreshKey={w.version}
-          open={reviewId === item.report_id} onOpenChange={open => w.navigate({ report: open ? item.report_id : null })}
-          onOpenPlan={() => w.go('records')} />
+      <article className="fw-record fw-archive-row" key={item.report_id} aria-label={'보관 보고서 ' + item.report_id}>
+        <div className="fw-archive-file">
+          <h3><button className="fw-report-title" onClick={() => w.navigate({ report: item.report_id })}>{archivedReportTitle(item)}</button></h3>
+          <p>보고 기간 {item.period}</p>
+          <p>발행 {workflowTime(item.issued_at)}</p>
+        </div>
+        <ReportApproval archiveList reportId={item.report_id} report={item} refreshKey={w.version}
+          onOpenChange={() => w.navigate({ report: item.report_id })} />
       </article>)}
-    {reviewId && archive.error &&
-      <button className={button()} onClick={showList}>전체 보관 목록 보기</button>}
-    {!reviewId && (archive.data?.total > 20 || skip > 0) && <div className="fw-actions">
-      <button className={button()} disabled={!skip || archive.loading} onClick={() => w.navigate({ offset: Math.max(0, skip - 20) })}>이전 보고서</button>
-      <span>{Math.floor(skip / 20) + 1} 페이지</span>
-      <button className={button()} disabled={archive.loading || skip + 20 >= archive.data?.total} onClick={() => w.navigate({ offset: skip + 20 })}>다음 보고서</button>
-    </div>}
+    {total > 0 && page <= lastPage && <ListPagination label="보고서 보관함" total={total}
+      size={REPORT_ARCHIVE_PAGE_SIZE} page={page} onPageChange={n => w.navigate({ offset: (n - 1) * REPORT_ARCHIVE_PAGE_SIZE || null })} />}
   </section>
 }
 
@@ -64,39 +77,105 @@ function ReportPreparation({ workspace: w, onCreated }) {
   const mutation = useWorkflowMutation()
   const current = query.from_date === from && query.to_date === to
   const valid = !!from && !!to && from <= to
-  return <section className="fw-panel">
-    <div className="fw-panel-head"><h2>기간별 영농이행 보고서</h2>
-      <button className={button()} disabled={mutation.busy} onClick={() => w.go('reports')}>보고서 보관함으로</button>
+  const plans = report.data?.plans || []
+  const ready = current && !report.loading && !report.error && !!report.data
+  const [selected, setSelected] = useState(null)
+  const dialog = useRef(null)
+  const canGenerate = w.hasPermission('report:generate')
+  return <section className="fw-panel fw-report-preparation">
+    <button type="button" className="approval-back" disabled={mutation.busy} onClick={() => w.go('reports')}>
+      <ArrowLeft size={16} aria-hidden="true" />보고서 보관함으로
+    </button>
+    <header className="fw-prepare-heading">
+      <div><h2>{canGenerate ? '영농이행 보고서 작성' : '기간별 영농이행 현황'}</h2><p>{w.plant.name}</p></div>
+    </header>
+    <div className="fw-prepare-overview">
+      <section className="fw-prepare-period">
+        <h3>보고 기간</h3>
+        <form onSubmit={e => {
+          e.preventDefault()
+          if (valid && !mutation.busy) setQuery({ plant_id: w.plantId, from_date: from, to_date: to })
+        }}>
+          <Field label="시작일"><input required type="date" disabled={mutation.busy} value={from} onChange={e => setFrom(e.target.value)} /></Field>
+          <Field label="종료일"><input required type="date" disabled={mutation.busy} min={from} value={to} onChange={e => setTo(e.target.value)} /></Field>
+          <button className={button()} disabled={!valid || mutation.busy}>보고서 조회</button>
+        </form>
+        {!valid ? <p role="alert">시작일과 종료일을 확인해 주세요.</p> : !current && <p role="status">변경한 기간으로 조회해 주세요.</p>}
+      </section>
+      <section className="fw-prepare-summary" aria-label="조회 결과 요약">
+        <h3>{canGenerate ? '발행 요약' : '조회 결과'}</h3>
+        <p className="fw-summary-dates">조회 기간 {query.from_date} ~ {query.to_date}</p>
+        <dl>
+          <div><dt>대상 계획</dt><dd>{ready ? (report.data.total_plans ?? plans.length) + '건' : '—'}</dd></div>
+          <div><dt>기간 내 확정 활동</dt><dd>{ready ? countReportActivitiesInPeriod(plans, from, to) + '건' : '—'}</dd></div>
+          <div><dt>계획 전체 확정 활동</dt><dd>{ready && report.data.activity_summary?.confirmed_event_count != null ? report.data.activity_summary.confirmed_event_count + '건' : '—'}</dd></div>
+        </dl>
+        {canGenerate && <button className={button(true)} disabled={!ready || mutation.busy}
+          onClick={() => mutation.run(() => apiGenerateFarmingReport(query), result => onCreated(result.report_id))}>
+          <FileText size={16} aria-hidden="true" />{mutation.busy ? 'PDF 생성 중…' : '운영 PDF 보고서 생성'}
+        </button>}
+        <MutationStatus state={mutation} />
+      </section>
+      <div className="fw-prepare-content">
+        <QueryStatus state={report} />
+        {ready && <section className="fw-prepare-plans" aria-label="계획별 수행 기록">
+          <h3>계획별 수행 기록</h3>
+          <p>기간 내 활동은 한국 시간 기준 작업 시작일로 집계합니다.</p>
+          {plans.length === 0 && <p className="fw-empty">조회 기간에 해당하는 영농계획이 없습니다.</p>}
+          <PagedList items={plans} label="기간별 이행 계획" key={from + to}>{pageItems => pageItems.map(plan => {
+            const events = plan.matched_events || []
+            const info = <><span className="fw-prepare-plan-title">{plan.title}</span>
+              <span className="fw-prepare-plan-dates">{plan.planned_start_date} ~ {plan.planned_end_date}</span>
+              <span className="fw-prepare-plan-count">수행 기록 {events.length}건</span></>
+            if (!events.length) return <div key={plan.plan_id} className="fw-prepare-plan-line">{info}</div>
+            return <details key={plan.plan_id} className="fw-prepare-plan">
+              <summary className="fw-prepare-plan-line">{info}<ChevronDown size={16} aria-hidden="true" /></summary>
+              <div className="fw-prepare-events">
+                <PagedList items={events} label="보고서 수행 기록">{items => items.map(event => {
+                  const day = workflowDate(event.started_at || event.event_started_at || null)
+                  return <button key={event.event_id} type="button" disabled={!w.hasPermission('farming_activity:read')} aria-haspopup="dialog" onClick={() => {
+                    setSelected({ id: event.event_id, plan: plan.title })
+                    dialog.current.showModal()
+                  }}>
+                    <span>{event.title || event.event_title || '수행 기록'}</span>
+                    <small>{day || '작업일 미등록'}{day && (day < from || day > to) && ' (조회 기간 밖)'}</small>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                })}</PagedList>
+              </div>
+            </details>
+          })}</PagedList>
+        </section>}
+      </div>
     </div>
-    <form className="fw-filters" onSubmit={e => {
-      e.preventDefault()
-      if (valid) setQuery({ plant_id: w.plantId, from_date: from, to_date: to })
-    }}>
-      <Field label="운영 보고서 시작일"><input required type="date" disabled={mutation.busy} value={from} onChange={e => setFrom(e.target.value)} /></Field>
-      <Field label="운영 보고서 종료일"><input required type="date" disabled={mutation.busy} min={from} value={to} onChange={e => setTo(e.target.value)} /></Field>
-      <button className={button()} disabled={!valid || mutation.busy}>보고서 조회</button>
-    </form>
-    {!valid ? <p role="alert">시작일과 종료일을 확인해 주세요.</p> : !current && <p role="status">변경한 기간으로 보고서를 조회해 주세요.</p>}
-    <QueryStatus state={report} />
-    {current && report.data && !report.loading && !report.error && <>
-      <p className="fw-guide-note">조회 기간 {from} ~ {to} · 계획 {report.data.total_plans ?? report.data.plans?.length ?? 0}건</p>
-      <p>기간 내 확정 활동 <strong>{countReportActivitiesInPeriod(report.data.plans, from, to)}건</strong> · 대상 계획의 전체 확정 활동 <strong>{report.data.activity_summary?.confirmed_event_count ?? '—'}건</strong></p>
-      <p className="fw-muted">기간 내 실적은 한국 시간 작업 시작일을 기준으로 집계합니다.</p>
-      {report.data.plans?.map(plan => <article className="fw-record" key={plan.plan_id}>
-        <h3>{plan.title}</h3><p>{plan.planned_start_date} ~ {plan.planned_end_date}</p>
-        {plan.matched_events?.map(event => {
-          const day = workflowDate(event.started_at || event.event_started_at || null)
-          return <button key={event.event_id} className={button()}
-            onClick={() => w.navigate({ tab: 'records', plan: plan.plan_id, activity: event.event_id })}>
-            {day || '작업일 미등록'}{day && (day < from || day > to) && ' (조회 기간 밖)'} · {event.title || event.event_title || '수행 기록'} · 사진·검토 확인
-          </button>
-        })}
-      </article>)}
-      {w.hasPermission('report:generate') && <button className={button(true)} disabled={mutation.busy}
-        onClick={() => mutation.run(() => apiGenerateFarmingReport(query), result => onCreated(result.report_id))}>
-        {mutation.busy ? 'PDF 생성 중…' : '운영 PDF 보고서 생성'}
-      </button>}
-    </>}
-    <MutationStatus state={mutation} />
+    <dialog className="fw-report-inspector" ref={dialog} onClose={() => setSelected(null)} aria-label="보고서 수행 기록 상세">
+      <header><h3>수행 기록 상세</h3><button type="button" className={button()} onClick={() => dialog.current.close()}><X size={16} />닫기</button></header>
+      {selected && <ReportRecord key={selected.id} selected={selected} workspace={w} />}
+    </dialog>
   </section>
+}
+
+function ReportRecord({ selected, workspace: w }) {
+  const record = useWorkflowQuery(async signal => {
+    const item = await apiFarmingActivity(selected.id, signal)
+    if (item.plant_id !== w.plantId) throw new Error('현재 발전소의 수행 기록이 아닙니다.')
+    return item
+  }, [selected.id, w.plantId])
+  const activity = record.data
+  return <><QueryStatus state={record} />{activity && <>
+    <div className="fw-report-inspector-heading">
+      <span className="fw-tag">{STATUS[activity.status] || activity.status}</span>
+      <h2>{activity.title}</h2>
+      <dl><div><dt>연결 계획</dt><dd>{selected.plan}</dd></div><div><dt>작업일</dt><dd>{workflowTime(activity.started_at)}</dd></div></dl>
+    </div>
+    <section><h3>수행 내용</h3><p className="fw-prewrap">{activity.description || '등록된 수행 내용이 없습니다.'}</p>
+      {w.hasPermission('vision:read') && <RecordPhotos photos={activity.evidence || []} />}
+    </section>
+    <ReportRecordHistory id={selected.id} />
+  </>}</>
+}
+
+function ReportRecordHistory({ id }) {
+  const reviews = useWorkflowQuery(signal => apiActivityReviews(id, signal), [id])
+  return <><QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}</>
 }

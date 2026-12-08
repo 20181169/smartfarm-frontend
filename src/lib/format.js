@@ -62,14 +62,10 @@ export function nowStamp(d = new Date()) {
   )
 }
 
-// 테이블 → CSV 다운로드 (엑셀 내보내기)
-export function exportTableToCsv(tableEl, filename = '태양광_모니터링_보고서') {
-  if (!tableEl) return
-  const rows = [...tableEl.querySelectorAll('tr')].map((tr) =>
-    [...tr.querySelectorAll('th,td')]
-      .map((c) => `"${c.innerText.replace(/"/g, '""').trim()}"`)
-      .join(',')
-  )
+export function exportRowsToCsv(values, filename) {
+  const rows = values.map(row => row.map(value =>
+    '"' + String(value ?? '').trim().replaceAll('"', '""') + '"'
+  ).join(','))
   const blob = new Blob(['﻿' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)

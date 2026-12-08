@@ -22,9 +22,9 @@ export default function CalendarView() {
   const cells = []
   for (let i = 0; i < firstDayIndex; i++) cells.push(null)
   for (let d = 1; d <= totalDays; d++) {
-    const baseGen = plant.capacityKw * 2.8
-    const gen = Math.round(baseGen + ((d * 37 + month * 19) % (baseGen * 0.5)))
-    const rev = (gen * 0.0203).toFixed(1)
+    const baseGen = Number(plant.capacityKw) * 2.8
+    const gen = baseGen > 0 ? Math.round(baseGen + ((d * 37 + month * 19) % (baseGen * 0.5))) : null
+    const rev = gen == null ? null : (gen * 0.0203).toFixed(1)
     cells.push({ day: d, gen, rev })
   }
 
@@ -52,15 +52,15 @@ export default function CalendarView() {
       <div className="card">
         <div className="card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button className="icon-btn" onClick={() => changeMonth(-1)}><ChevronLeft /></button>
-            <button className="icon-btn" onClick={() => changeMonth(1)}><ChevronRight /></button>
+            <button className="icon-btn" aria-label="이전 달" onClick={() => changeMonth(-1)}><ChevronLeft /></button>
+            <button className="icon-btn" aria-label="다음 달" onClick={() => changeMonth(1)}><ChevronRight /></button>
             <button className="btn-terracotta" onClick={() => { const today = new Date(); setYear(today.getFullYear()); setMonth(today.getMonth() + 1); setSelectedDay(null) }}>오늘</button>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <select className="input" style={{ width: 'auto' }} value={year} onChange={(e) => setYear(+e.target.value)}>
+            <select className="input" style={{ width: 'auto' }} aria-label="조회 연도" value={year} onChange={(e) => setYear(+e.target.value)}>
               {years.map((y) => <option key={y} value={y}>{y}년</option>)}
             </select>
-            <select className="input" style={{ width: 'auto' }} value={month} onChange={(e) => setMonth(+e.target.value)}>
+            <select className="input" style={{ width: 'auto' }} aria-label="조회 월" value={month} onChange={(e) => setMonth(+e.target.value)}>
               {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}월</option>)}
             </select>
           </div>
@@ -77,11 +77,11 @@ export default function CalendarView() {
         <div className="cal-grid" style={{ marginTop: 6 }}>
           {cells.map((c, i) =>
             c ? (
-              <div className="cal-cell" key={i} onClick={() => setSelectedDay(c.day)}>
-                <div className="d-num">{c.day}</div>
-                <div className="d-gen">{c.gen.toLocaleString()}</div>
-                <div className="d-rev">{c.rev}</div>
-              </div>
+              <button type="button" className="cal-cell" key={i} aria-label={`${year}년 ${month}월 ${c.day}일 일간 발전 리포트`} onClick={() => setSelectedDay(c)}>
+                <span className="d-num">{c.day}</span>
+                <span className="d-gen">{c.gen?.toLocaleString() ?? '—'}</span>
+                <span className="d-rev">{c.rev ?? '—'}</span>
+              </button>
             ) : (
               <div className="cal-cell empty" key={i} />
             )
@@ -90,7 +90,7 @@ export default function CalendarView() {
       </div>
 
       {selectedDay && (
-        <DailyReportModal plant={plant} year={year} month={month} day={selectedDay} onClose={() => setSelectedDay(null)} />
+        <DailyReportModal plant={plant} year={year} month={month} day={selectedDay.day} total={selectedDay} onClose={() => setSelectedDay(null)} />
       )}
     </div>
   )

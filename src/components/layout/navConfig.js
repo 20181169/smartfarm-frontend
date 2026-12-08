@@ -2,11 +2,19 @@ import { hasPermission, ROUTE_PERMISSIONS } from '../../lib/permissions'
 import {
   LayoutDashboard, Cpu, CalendarDays, FileText,
   Factory, AlertTriangle, Settings, BarChart3, ShieldCheck,
-  ClipboardList, ShieldAlert, Video, FileCheck2, Sprout, ClipboardCheck,
+  ClipboardList, ShieldAlert, Video, FileCheck2, Sprout, ClipboardCheck, Images,
 } from 'lucide-react'
 
 const ITEM = {
-  farmingWorkspace: { to: '/farming-workspace', label: '영농관리 · 로컬 시연', icon: Sprout },
+  farmingWorkspace: {
+    to: '/farming-workspace', label: '영농업무', icon: Sprout,
+    children: [
+      { tab: 'intro', label: '영농관리', icon: ClipboardList },
+      { tab: 'reports', label: '영농이행 보고서', icon: FileCheck2, permission: 'report:read' },
+      { tab: 'gallery', label: '사진 보관함', icon: Images, permission: 'vision:read' },
+      { tab: 'issues', label: '현장 확인', icon: ShieldAlert, permission: 'plant:read' },
+    ],
+  },
   dashboard: { to: '/', label: '현재상태', icon: LayoutDashboard, end: true },
   equipment: { to: '/equipment', label: '설비', icon: Cpu },
   calendar: { to: '/calendar', label: '달력보기', icon: CalendarDays },

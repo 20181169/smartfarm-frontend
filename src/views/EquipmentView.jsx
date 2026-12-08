@@ -1,5 +1,6 @@
+import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
-import { ScrollText, Server, Wifi, RefreshCw } from 'lucide-react'
+import { ScrollText, Server, Wifi } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { apiGetDevices, getToken } from '../lib/api'
 import { INV_STATE_BADGE } from '../lib/liveStatus'
@@ -66,7 +67,6 @@ function DeviceInventory({ plantId }) {
         <span className="card-title"><Server /> 장비 인벤토리 (백엔드)</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {state === 'ok' && <span className="badge badge-active"><Wifi size={13} /> 백엔드 연결됨</span>}
-          <button className="icon-btn" onClick={load} title="다시 불러오기"><RefreshCw size={14} /></button>
         </div>
       </div>
 
@@ -76,13 +76,13 @@ function DeviceInventory({ plantId }) {
         <div className="text-muted" style={{ fontSize: 13, padding: '6px 2px' }}>등록된 장비가 없습니다.</div>
       )}
       {state === 'ok' && devices.length > 0 && (
-        <div className="table-wrap">
+        <PagedList items={devices} label="장비 목록">{pageItems => <div className="table-wrap">
           <table className="data">
             <thead>
               <tr><th>장비명</th><th>종류</th><th>모델</th><th>S/N</th><th>설치일</th><th>상태</th></tr>
             </thead>
             <tbody>
-              {devices.map((d) => {
+              {pageItems.map((d) => {
                 const b = DEVICE_STATUS_BADGE[d.status] || { cls: 'badge-neutral', label: d.status || '-' }
                 return (
                   <tr key={d.device_id}>
@@ -97,7 +97,7 @@ function DeviceInventory({ plantId }) {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}</PagedList>
       )}
     </div>
   )
@@ -177,7 +177,7 @@ export default function EquipmentView() {
               : '이 발전소에는 아직 수신된 인버터 계측 데이터가 없습니다. 장비 등록과 RTU 수집 설정이 끝나면 표시됩니다.'}
           </div>
         ) : tab === 'inverter' ? (
-          <div className="table-wrap">
+          <PagedList items={invs} label="인버터 목록">{pageItems => <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr>
@@ -192,7 +192,7 @@ export default function EquipmentView() {
                   <td>-</td><td>-</td><td><strong>{totalAcP == null ? '-' : `${f1(totalAcP)} kW`}</strong></td><td>-</td><td>-</td><td>-</td>
                   <td><strong>{totalGen == null ? '-' : `${totalGen.toLocaleString()} kWh`}</strong></td><td>-</td>
                 </tr>
-                {invs.map((inv) => (
+                {pageItems.map((inv) => (
                   <tr key={inv.id}>
                     <td>
                       #{inv.id} 호기
@@ -212,20 +212,20 @@ export default function EquipmentView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}</PagedList>
         ) : plant._backend ? (
           <div className="text-muted" style={{ fontSize: 13, padding: '10px 2px', lineHeight: 1.6 }}>
             MPPT(스트링) 채널 데이터는 MRT 연동 범위에서 수집하지 않습니다.
             <br />(업체 원본 PvChVolt·PvCurrent·Mppt_Volt·Mppt_Current 는 미수집 항목)
           </div>
         ) : (
-          <div className="table-wrap">
+          <PagedList items={invs} label="MPPT 목록">{pageItems => <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr><th>번호</th><th>구분</th><th>1CH (A)</th><th>2CH (A)</th><th>3CH (A)</th><th>4CH (A)</th><th>상태</th></tr>
               </thead>
               <tbody>
-                {invs.map((inv) => {
+                {pageItems.map((inv) => {
                   const a = (inv.dcA * 0.25).toFixed(1)
                   return (
                     <tr key={inv.id}>
@@ -237,7 +237,7 @@ export default function EquipmentView() {
                 })}
               </tbody>
             </table>
-          </div>
+          </div>}</PagedList>
         )}
       </div>
 

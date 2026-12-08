@@ -1,6 +1,7 @@
+import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Wifi, WifiOff, RefreshCw, ServerCog } from 'lucide-react'
+import { Wifi, WifiOff, ServerCog } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { PLANTS } from '../data/plants'
 import { nf } from '../lib/format'
@@ -67,7 +68,6 @@ function BackendPlants() {
           ) : (
             <span className="badge badge-neutral"><WifiOff size={13} /> 미연결</span>
           )}
-          <button className="icon-btn" onClick={load} title="다시 불러오기"><RefreshCw size={14} /></button>
         </div>
       </div>
 
@@ -84,7 +84,7 @@ function BackendPlants() {
         <div className="text-muted" style={{ fontSize: 13 }}>연결됐지만 등록된 발전소가 없습니다. (백엔드에 발전소 데이터를 먼저 등록하세요)</div>
       )}
       {state === 'ok' && plants.length > 0 && (
-        <div className="table-wrap">
+        <PagedList items={plants} label="발전소 목록">{pageItems => <div className="table-wrap">
           <div className="text-muted" style={{ fontSize: 12, padding: '0 2px 6px' }}>
             행을 클릭하면 해당 발전소를 대시보드에서 실데이터로 엽니다.
           </div>
@@ -93,7 +93,7 @@ function BackendPlants() {
               <tr><th>발전소명</th><th>용량(kW)</th><th>상태</th><th>주소</th><th>위경도</th></tr>
             </thead>
             <tbody>
-              {plants.map((p) => {
+              {pageItems.map((p) => {
                 const b = STATUS_BADGE[p.status] || STATUS_BADGE.INACTIVE
                 return (
                   <tr key={p.id} onClick={() => openInDashboard(p.id)} style={{ cursor: 'pointer' }} title="대시보드에서 열기">
@@ -107,7 +107,7 @@ function BackendPlants() {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}</PagedList>
       )}
     </div>
   )
@@ -142,8 +142,8 @@ export default function OverviewView() {
 
       {canViewDemo && <>
       <div className="view-sub" style={{ marginTop: 4, marginBottom: -6 }}>데모 데이터 (목)</div>
-      <div className="grid grid-3">
-        {list.map((p) => {
+      <PagedList items={list} label="발전소 카드">{pageItems => <div className="grid grid-3">
+        {pageItems.map((p) => {
           const invCount = p.inverters.length
           return (
             <div className="plant-card" key={p.id} onClick={() => canSwitchPlant && openPlant(p.id)}>
@@ -178,7 +178,7 @@ export default function OverviewView() {
             </div>
           )
         })}
-      </div>
+      </div>}</PagedList>
 
       {detail && <PlantDetailModal plant={detail} onClose={() => setDetail(null)} />}
       </>}

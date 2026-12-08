@@ -21,6 +21,8 @@ test('annual submission uses the selected guide version and whitelisted API fiel
   assert.equal(body.guide_version_id, 'version1'); assert.equal(body.plant_id, 'plant1'); assert.equal(body.available_manpower, 3)
   assert.deepEqual(Object.keys(body.task_adjustments[0]).sort(), ['description', 'guide_task_id', 'planned_end_date', 'planned_start_date', 'title'])
   assert.equal(body.task_adjustments[1].planned_end_date, '2027-11-30')
+  assert.match(body.task_adjustments[1].description, /수확 안내[\s\S]*현장 기록 ·[\s\S]*https:/)
+  assert.equal(guide.current_version.tasks[1].description, '수확 안내')
 })
 test('adjusted dates require a reason retained in the server description', () => {
   const form = guideForm(guide, 2027); form.tasks[0].planned_start_date = '2027-02-03'

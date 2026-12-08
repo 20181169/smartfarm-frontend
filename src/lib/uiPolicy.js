@@ -14,3 +14,7 @@ export function canViewDemoData(user, regions = []) {
 export function canRunVision(user) {
   return user?.roleCode !== 'INSPECTOR' && hasPermission(user, 'vision:run')
 }
+
+export function canReviewVision(user) {
+  return ['PLANT_OPERATOR', 'SYS_ADMIN'].includes(user?.roleCode) && hasPermission(user, 'vision:review')
+}

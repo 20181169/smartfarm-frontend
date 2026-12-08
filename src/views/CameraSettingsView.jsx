@@ -1,3 +1,4 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiCameraDevices, apiCameraRuntime, apiCreateCameraDevice, apiSaveCameraRuntime } from '../lib/api'
@@ -105,12 +106,12 @@ export default function CameraSettingsView() {
     {plantId && <>
       {!canReadDevices ? <p role="status">카메라 목록을 선택하려면 장비 조회 권한이 필요합니다.</p> : <>
         {hasPermission('device:create') && <CameraRegistration open={registering} setOpen={value => setRegisteringPlant(value ? plantId : '')} key={`${user.userId}:${plantId}`} plantId={plantId} onCreated={id => { devices.reload(); setParams({ plant: plantId, camera: id, ...(params.get('plan') ? { plan: params.get('plan') } : {}) }) }} />}
-        {!registering && <div className="camera-layout"><section className="card camera-panel" aria-label="카메라 장비 목록"><div className="workflow-card-heading"><h2>카메라 장비</h2><button className="icon-btn" onClick={devices.reload}>목록 새로고침</button></div><QueryStatus state={devices} />
+        {!registering && <div className="camera-layout"><section className="card camera-panel" aria-label="카메라 장비 목록"><div className="workflow-card-heading"><h2>카메라 장비</h2></div><QueryStatus state={devices} />
           {devices.data?.length === 0 && <p>등록된 카메라가 없습니다. 카메라 장비를 먼저 등록해 주세요.</p>}
-          <ul className="camera-list">{devices.data?.map(d => <li key={d.device_id} aria-current={selectedId === d.device_id}>
+          <PagedList items={devices.data} label="카메라 장비" key={plantId} selectedIndex={devices.data?.findIndex(d => d.device_id === selectedId)}>{pageItems => <ul className="camera-list">{pageItems?.map(d => <li key={d.device_id} aria-current={selectedId === d.device_id}>
             <strong>{d.name}</strong><p>{d.model || '모델 미등록'} · 장비 {DEVICE_STATES[d.status] || d.status}</p>
             <button className="icon-btn" onClick={() => setParams({ plant: plantId, camera: d.device_id, ...(params.get('plan') ? { plan: params.get('plan') } : {}) })}>접속 설정 보기</button>
-          </li>)}</ul>
+          </li>)}</ul>}</PagedList>
         </section>
           {selected ? <RuntimePanel key={`${user.userId}:${plantId}:${selected.device_id}`} device={selected} canUpdate={hasPermission('camera_runtime:update')} planId={params.get('plan')} /> : params.get('camera') && devices.data ? <p role="alert">선택한 발전소의 카메라를 다시 선택해 주세요.</p> : null}
         </div>}

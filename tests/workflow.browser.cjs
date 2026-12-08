@@ -105,6 +105,7 @@ const roles = {
    await p.getByRole('button',{name:'수정 후 재제출',exact:true}).click();await p.getByText('영농활동을 제출했습니다. 검수자가 증빙과 활동을 검토하고 계획에 연결할 수 있습니다.',{exact:true}).waitFor();
    const last=s.writes.at(-1);assert.equal(last.method,'PATCH');assert.equal(last.api,'/farming-activities/returned');assert.deepEqual(Object.keys(last.body).sort(),['activity_type','analysis_ids','description','title']);
    await p.getByRole('region',{name:'검토 이력',exact:true}).getByText('제목을 정정해 주세요',{exact:true}).waitFor();
+   assert.doesNotMatch(await p.getByRole('region',{name:'검토 이력',exact:true}).innerText(), /검토자 ID|inspector/i);
    assert.equal(await p.getByRole('button',{name:'영농활동 수정 및 재제출',exact:true}).count(),0);
    await s.go('compliance-report');await p.getByRole('link',{name:'보관 보고서 검토·다운로드'}).click();await p.getByText('승인 · 서명 확인',{exact:true}).click();await p.getByRole('region',{name:'보고서 승인 및 서명',exact:true}).getByText('승인 대기',{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'보고서 승인',exact:true}).count(),0);
    await s.close();results.push('operator: eligible evidence, create, 409, same-event resubmit, preserved history, no self-review/approval');
@@ -185,7 +186,7 @@ const roles = {
    await review.getByRole('button',{name:'승인 확정',exact:true}).click();
    await review.getByRole('group',{name:'보고서 승인 상태',exact:true}).getByText('승인 완료',{exact:true}).waitFor();
    await p.getByRole('link',{name:'보관 보고서 검토·다운로드'}).click();await p.getByRole('group',{name:'보고서 승인 상태',exact:true}).getByText('승인 완료',{exact:true}).waitFor();
-   const downloadEvent=p.waitForEvent('download');await p.getByRole('button',{name:'PDF 다운로드',exact:true}).first().click();assert.equal((await downloadEvent).suggestedFilename(),'report.pdf');
+   const downloadEvent=p.waitForEvent('download');await p.getByRole('button',{name:'PDF 다운로드',exact:true}).first().click();assert.equal((await downloadEvent).suggestedFilename(),'영농이행 점검 보고서_2026-10.pdf');
    const admin=await session('SYS_ADMIN',operator.store);await admin.go('my-compliance?plant=p1&activity=new-event');await admin.p.getByText('계획 연결 완료',{exact:true}).waitFor();assert.deepEqual(admin.writes,[]);
    await admin.go('plan-assessment?plant=p1&plan=plan1');await admin.p.getByRole('button',{name:'계획 수정',exact:true}).click();await admin.p.getByLabel('수정 작업 유형',{exact:true}).selectOption('harvesting');await admin.p.getByRole('button',{name:'계획 수정 저장',exact:true}).click();await admin.p.getByRole('alert').filter({hasText:'이미 연결된 확정 활동과 맞지 않습니다'}).waitFor();assert.deepEqual(admin.writes,[]);
    await operator.close();await inspector.close();await admin.close();
@@ -210,9 +211,11 @@ const roles = {
    for(const role of ['INSPECTOR','SYS_ADMIN']) {
     const s=await session(role),{p}=s;await s.go('oversight');
     const tasks=p.getByRole('region',{name:'현장관리자 검토 업무',exact:true});await tasks.waitFor();
-    await tasks.getByRole('link',{name:'영농활동 검토 바로가기',exact:true}).waitFor();
+    await tasks.getByRole('link',{name:/^수행 기록 검토/}).waitFor();
     if(process.env.TASK_SCREENSHOTS&&role==='INSPECTOR')await tasks.screenshot({path:path.join(process.env.TASK_SCREENSHOTS,'reviewer-task-entry.png')});
-    await tasks.getByRole('link',{name:'영농활동 검토 바로가기',exact:true}).click();
+    await tasks.getByRole('link',{name:/^수행 기록 검토/}).click();
+    await p.getByRole('group',{name:'수행 기록 상태',exact:true}).getByRole('button',{name:/검토 대기/,pressed:true}).waitFor();
+    await p.locator('.sidebar').getByRole('link',{name:'영농활동 검토',exact:true}).click();
     await p.getByRole('group',{name:'영농활동 검토 분류',exact:true}).waitFor();
     assert.equal(await p.getByLabel('활동 상태 필터',{exact:true}).inputValue(),'draft');
     assert.equal(await p.locator('.workflow-list > li').count(),1);

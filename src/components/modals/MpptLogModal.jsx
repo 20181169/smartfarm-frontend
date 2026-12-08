@@ -13,7 +13,7 @@ export default function MpptLogModal({ count = 4, onClose }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input type="date" className="input" defaultValue="2026-07-22" style={{ width: 'auto' }} />
             <button className="icon-btn">검색</button>
-            <button className="modal-close" onClick={onClose}><X /></button>
+            <button className="modal-close" aria-label="닫기" onClick={onClose}><X /></button>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginBottom: 12, alignItems: 'center' }}>

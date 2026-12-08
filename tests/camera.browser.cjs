@@ -185,7 +185,7 @@ const dummyUrl = 'rtsp://fixture:fake-password@camera/main?token=fake-secret'
       await s.close(); results.push('read-only permissions: runtime readable but editing/registration/policy creation unavailable')
     }
     for (const role of ['INSPECTOR', 'PLANT_OPERATOR']) {
-      const s = await session(role, [...common, ...(role === 'INSPECTOR' ? ['vision:review'] : ['vision:run', 'farming_activity:create'])]), { page: p } = s
+      const s = await session(role, [...common, ...(role === 'INSPECTOR' ? ['vision:review'] : ['vision:run', 'vision:review', 'farming_activity:create'])]), { page: p } = s
       await s.go('camera-settings')
       await p.getByRole('heading', { name: '접근 권한이 없습니다', exact: true }).waitFor()
       assert.equal(await p.locator('.sidebar').getByRole('link', { name: '카메라 설정', exact: true }).count(), 0)
@@ -206,7 +206,7 @@ const dummyUrl = 'rtsp://fixture:fake-password@camera/main?token=fake-secret'
       assert.equal(query.status, 'candidate')
       assert.equal(query.label, 'tractor')
       await p.getByRole('button', { name: '결과 확인', exact: true }).click()
-      if (role === 'INSPECTOR') {
+      if (role === 'PLANT_OPERATOR') {
         await p.getByLabel('영상 검토 결과', { exact: true }).selectOption('confirmed')
         await p.getByLabel('영상 검토 의견', { exact: true }).fill('자동 촬영 증빙 확인')
         await p.getByRole('button', { name: '검토 결과 저장', exact: true }).click()

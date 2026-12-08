@@ -1,10 +1,13 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { AlertTriangle, Download, Wifi, WifiOff, RefreshCw } from 'lucide-react'
+import PagedList from '../components/PagedList'
+import { useState, useEffect, useCallback } from 'react'
+import { AlertTriangle, Download, Wifi, WifiOff } from 'lucide-react'
 import { ERROR_LOGS } from '../data/market'
-import { exportTableToCsv } from '../lib/format'
+import { exportRowsToCsv } from '../lib/format'
 import { apiPlantsWithOverview, apiPlantAlerts, getToken } from '../lib/api'
 import { buildRealLogs } from '../lib/collectorLogs'
 import { buildAlertLogs, mergeLogs } from '../lib/alertLogs'
+
+const headers = ['시각', '발전소', '설비 / 대상', '진단 유형', '심각도', '상세 내용 및 조치', '상태']
 
 const FILTERS = [
   { key: 'all', label: '전체' },
@@ -18,7 +21,6 @@ export default function ErrorsView() {
   const [realLogs, setRealLogs] = useState([])
   const [msg, setMsg] = useState('')
   const [alertNote, setAlertNote] = useState('')
-  const tableRef = useRef(null)
 
   const load = useCallback(async () => {
     if (!getToken()) {
@@ -95,10 +97,7 @@ export default function ErrorsView() {
                 </button>
               ))}
             </div>
-            {isReal && (
-              <button className="icon-btn" onClick={load} title="다시 불러오기"><RefreshCw size={14} /></button>
-            )}
-            <button className="btn-primary" onClick={() => exportTableToCsv(tableRef.current, '장애경보이력_보고서')}>
+            <button className="btn-primary" onClick={() => exportRowsToCsv([headers, ...rows.map(log => [log.time, log.plant, log.device, log.type, log.statusText, log.desc, log.stateText])], '장애경보이력_보고서')}>
               <Download /> 엑셀 내보내기
             </button>
           </div>
@@ -115,16 +114,15 @@ export default function ErrorsView() {
           <div className="text-muted" style={{ fontSize: 13, padding: '6px 2px' }}>현재 감지된 장애·경보가 없습니다.</div>
         )}
 
-        <div className="table-wrap">
-          <table className="data" ref={tableRef}>
+        <PagedList items={rows} label="장애 경보" key={filter}>{pageItems => <div className="table-wrap">
+          <table className="data">
             <thead>
               <tr>
-                <th>시각</th><th>발전소</th><th>설비 / 대상</th><th>진단 유형</th>
-                <th>심각도</th><th>상세 내용 및 조치</th><th>상태</th>
+                {headers.map(title => <th key={title}>{title}</th>)}
               </tr>
             </thead>
             <tbody>
-              {rows.map((log, i) => (
+              {pageItems.map((log, i) => (
                 <tr key={i}>
                   <td>{log.time}</td>
                   <td>{log.plant}</td>
@@ -137,7 +135,7 @@ export default function ErrorsView() {
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}</PagedList>
       </div>
     </div>
   )

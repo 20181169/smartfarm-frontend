@@ -44,8 +44,10 @@
 .reviewer-task:hover, .reviewer-task:focus-visible { border-color: var(--sage); outline: 2px solid var(--sage); outline-offset: 2px; }
 .reviewer-task > svg { flex-shrink: 0; }
 .reviewer-task strong { font-size: 17px; }
-.reviewer-task p { color: var(--text-2); font-size: 13px; line-height: 1.7; margin: 10px 0; }
-.reviewer-task span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.reviewer-task p { color: var(--text-2); font-size: 13px; line-height: 1.7; margin: 6px 0 0; }
+.reviewer-task > svg:first-child { color: var(--sage-strong); }
+.reviewer-task > svg:last-child { margin-left: auto; align-self: center; }
+.reviewer-task span { margin-inline-start: 8px; color: var(--sage-strong); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
 .workflow-review-panel { scroll-margin-top: 80px; }
 .workflow-queue-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .workflow-queue-tabs button[aria-pressed=true] { border-color: var(--sage); background: var(--bg-subtle); font-weight: 700; }

@@ -1,3 +1,4 @@
+import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/useApp'
@@ -60,11 +61,11 @@ function ActivityForm({ plantId, activity, plans, initialPlan, analysisId, onDon
       <label>활동 설명<textarea aria-label="활동 설명" name="description" maxLength={4000} rows={4} defaultValue={activity?.description || ''} placeholder="작업 내용과 검토에 필요한 설명을 입력하세요. (선택)" /></label>
       <div><h4>확정된 AI 증빙 선택</h4><p className="text-muted">다른 활동에 사용되지 않은 확정 증빙을 최대 100개 선택할 수 있습니다. 활동일은 선택한 증빙 중 가장 이른 시각을 기준으로 정해집니다.</p>
         <QueryStatus state={evidence} />
-        {evidence.data && <><button type="button" className="icon-btn" onClick={evidence.reload}>선택 가능 증빙 새로고침</button>
+        {evidence.data && <>
           {unavailable && <div className="workflow-warning" role="alert">선택한 증빙 중 현재 사용할 수 없는 항목이 있습니다. <button type="button" className="icon-btn" onClick={() => setSelected(v => v.filter(id => evidence.data.some(e => e.analysis_id === id)))}>사용 불가 증빙 해제</button></div>}
-          <div className="workflow-evidence">{evidence.data.length ? evidence.data.map(row => <div key={row.analysis_id}>
+          <div className="workflow-evidence">{evidence.data.length ? <PagedList items={evidence.data} label="첨부 증빙">{pageItems => pageItems.map(row => <div key={row.analysis_id}>
             <label className="workflow-evidence-choice"><input type="checkbox" aria-label={`증빙 ${row.analysis_id}`} checked={selected.includes(row.analysis_id)} onChange={e => setSelected(v => e.target.checked ? [...v, row.analysis_id] : v.filter(id => id !== row.analysis_id))} /><span>{workflowTime(row.captured_at || row.analyzed_at)} · 확정<small>탐지 {row.detection_count}건 · {row.model_id}</small></span></label><ActivityEvidence id={row.analysis_id} />
-          </div>) : <p>선택 가능한 확정 증빙이 없습니다. <Link to={workflowPath('/cctv', { plantId, planId })}>AI 증빙 화면에서 준비하기</Link></p>}</div>
+          </div>)}</PagedList> : <p>선택 가능한 확정 증빙이 없습니다. <Link to={workflowPath('/cctv', { plantId, planId })}>AI 증빙 화면에서 준비하기</Link></p>}</div>
         </>}
       </div>
       <div className="workflow-next">선택한 증빙 <b>{selected.length}건</b>{startedAt && <> · 활동일 <b>{workflowDate(startedAt)}</b></>}{plan && !issues.length && selected.length > 0 && <> · 선택한 계획의 유형·기간과 일치합니다.</>}</div>
@@ -120,19 +121,19 @@ function ActivityDetail({ id, refresh, context, contextState, contextPlan, onCha
     })
   }
   return <section ref={panel} className="card workflow-review-panel" aria-label="영농활동 상세"><QueryStatus state={state} />{a && <>
-    <div className="workflow-card-heading"><h3>{a.title}</h3><div className="workflow-actions"><span className="badge badge-neutral">{workflowStates[a.status]}</span><button className="icon-btn" disabled={mutation.busy} onClick={() => { state.reload(); onChanged() }}>활동 상세 새로고침</button></div></div>
+    <div className="workflow-card-heading"><h3>{a.title}</h3><div className="workflow-actions"><span className="badge badge-neutral">{workflowStates[a.status]}</span></div></div>
     {canReview && <div className="workflow-next">담당자가 제출한 작업 내용과 첨부 증빙 {a.evidence.length}건을 확인하세요. <button type="button" className="icon-btn" onClick={() => { reviewForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); reviewForm.current?.focus({ preventScroll: true }) }}>검토 결과 입력으로 이동</button></div>}
     {a.status === 'cancelled' && <div className="workflow-error"><b>반려 사유</b><p>{rejection?.comment || '등록된 반려 의견이 없습니다.'}</p>{rejection && <small>{workflowTime(rejection.reviewed_at)}</small>}</div>}
     {linked ? <PlanSummary plan={linked.plan}><span className="badge badge-active">계획 연결 완료</span></PlanSummary> : contextState?.error ? <div className="workflow-warning">계획 연결 정보를 확인하지 못했습니다. <button className="icon-btn" onClick={contextState.reload}>연결 정보 다시 조회</button></div> : contextState?.loading ? <p role="status">계획 연결 정보를 확인하는 중입니다.</p> : <p className="workflow-next">{a.status === 'draft' ? '다음 단계: 검수자가 증빙과 활동을 확인한 뒤, 연결할 계획을 선택해 확정합니다.' : a.status === 'cancelled' ? '다음 단계: 담당자가 반려 사유를 확인해 수정 후 재제출합니다.' : '활동 확정 완료 · 아직 계획에 연결되지 않았습니다.'}</p>}
     <p>{activityTypeLabel(a.activity_type)} · {workflowTime(a.started_at)}{a.ended_at && ` ~ ${workflowTime(a.ended_at)}`}</p><p className="workflow-copy">{a.description || '설명 없음'}</p>
     <dl className="workflow-summary" aria-label="활동 등록 및 확정 정보">
-      <div><dt>등록자 ID</dt><dd>{a.created_by_user_id || '미등록'}</dd></div>
-      <div><dt>최종 확정자 ID</dt><dd>{a.confirmed_by_user_id || '미등록'}</dd></div>
+      {a.created_by_name && <div><dt>등록자</dt><dd>{a.created_by_name}</dd></div>}
+      {a.confirmed_by_name && <div><dt>최종 확정자</dt><dd>{a.confirmed_by_name}</dd></div>}
       <div><dt>확정 시각</dt><dd>{workflowTime(a.confirmed_at)}</dd></div>
     </dl>
     <h4>AI 증빙 ({a.evidence.length}건)</h4>
     {badEvidence && <p className="workflow-warning" role="alert">현재 확정되지 않은 AI 증빙이 포함되어 있습니다. 증빙의 검토 상태를 먼저 확인해 주세요.</p>}
-    {a.evidence.map((ev, index) => <div key={ev.analysis_id}><div className="workflow-actions"><p>증빙 {index + 1} · {workflowTime(ev.evidence_at)} · {workflowStates[ev.vision_status] || ev.vision_status}</p>{hasPermission('vision:read') && <Link className="icon-btn" to={workflowPath('/cctv', { plantId: a.plant_id, planId: linked?.plan_id || contextPlan?.plan_id, analysisId: ev.analysis_id })}>{hasPermission('vision:review') ? '이 증빙 검토' : '증빙 상세'}</Link>}</div>{hasPermission('vision:read') && <ActivityEvidence id={ev.analysis_id} defaultOpen={hasPermission('farming_activity:review') && index === 0} />}</div>)}
+    {<PagedList items={a.evidence} label="활동 상세 증빙">{(pageItems, start) => pageItems.map((ev, index) => <div key={ev.analysis_id}><div className="workflow-actions"><p>증빙 {start + index + 1} · {workflowTime(ev.evidence_at)} · {workflowStates[ev.vision_status] || ev.vision_status}</p>{hasPermission('vision:read') && <Link className="icon-btn" to={workflowPath('/cctv', { plantId: a.plant_id, planId: linked?.plan_id || contextPlan?.plan_id, analysisId: ev.analysis_id })}>증빙 상세</Link>}</div>{hasPermission('vision:read') && <ActivityEvidence id={ev.analysis_id} defaultOpen={hasPermission('farming_activity:review') && index === 0} />}</div>)}</PagedList>}
     {canResubmitActivity(hasPermission, a) && <button className="btn-primary" disabled={mutation.busy} onClick={() => onEdit({ ...a, rejection })}>영농활동 수정 및 재제출</button>}
     {(canReview || canLink) && <form ref={reviewForm} tabIndex={-1} onSubmit={review} className="workflow-form workflow-review-panel"><fieldset disabled={mutation.busy}>
       <h4>{canLink ? '확정된 활동을 계획에 연결' : '활동 검토 및 계획 연결'}</h4>
@@ -184,15 +185,15 @@ function PlantActivities({ plantId, params, setParams, onBusy }) {
     <FarmingWorkflow current="activity" context={{ plantId, planId: plan?.plan_id }} />
     {selected && !form && <button className="icon-btn" disabled={busy} onClick={() => selectActivity('')}>영농활동 목록으로</button>}
     {!selected && !form && canReadContext && (!reviewMode || params.get('plan')) && <section className="card"><label className="field">작업 기준 계획<select className="input" aria-label="활동 기준 계획" value={plan?.plan_id || ''} disabled={busy || !!form || !context.data} onChange={e => updateParams({ plan: e.target.value })}><option value="">전체 계획 · 계획 미지정</option>{context.data?.plans.map(p => <option key={p.plan_id} value={p.plan_id}>{planOption(p)}{p.status === 'cancelled' ? ' · 취소됨' : ''}</option>)}</select></label><QueryStatus state={context} />{plan && <div style={{ marginTop: 12 }}><PlanSummary plan={plan} /></div>}{params.get('plan') && context.data && !plan && <p role="alert">선택한 계획을 이 발전소에서 찾을 수 없습니다. 계획을 다시 선택해 주세요.</p>}</section>}
-    {!selected && !form && <section className="card"><div className="workflow-card-heading"><h2>영농활동</h2><div className="workflow-actions">{hasPermission('farming_activity:create') && <button className="btn-primary" disabled={!!form || busy || context.loading} onClick={() => { setNotice(''); setForm({}); updateParams({ create: '1', activity: null }) }}>영농활동 등록</button>}<button className="icon-btn" disabled={!!form || busy} onClick={changed}>활동 목록 새로고침</button></div></div>
+    {!selected && !form && <section className="card"><div className="workflow-card-heading"><h2>영농활동</h2><div className="workflow-actions">{hasPermission('farming_activity:create') && <button className="btn-primary" disabled={!!form || busy || context.loading} onClick={() => { setNotice(''); setForm({}); updateParams({ create: '1', activity: null }) }}>영농활동 등록</button>}</div></div>
       {canReview && <><p className="text-muted">이 발전소의 검토 대기 활동에서 ‘검토하기’를 누르면 첨부 사진·증빙과 승인·반려 입력 화면이 열립니다.</p>{state.data && <div className="workflow-queue-tabs" role="group" aria-label="영농활동 검토 분류">{[['draft', '검토 대기'], ['', '전체'], ['confirmed', '확정'], ['cancelled', '반려']].map(([status, label]) => <button type="button" className="icon-btn" aria-pressed={filter === status} disabled={busy || !!form} key={status} onClick={() => setFilter(status)}>{label} {state.data.filter(a => !status || a.status === status).length}건</button>)}</div>}</>}
       <div className="workflow-actions"><label>상태 <select aria-label="활동 상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{['draft', 'confirmed', 'cancelled'].map(s => <option value={s} key={s}>{workflowStates[s]}</option>)}</select></label>{canReadContext && <label>계획 연결 <select aria-label="계획 연결 상태 필터" value={linkFilter} onChange={e => setLinkFilter(e.target.value)}><option value="">전체</option>{plan && <option value="related">선택한 계획의 활동 · 연결 후보</option>}<option value="linked" disabled={!context.data}>연결 완료</option><option value="unlinked" disabled={!context.data}>미연결</option></select></label>}</div>
-      <QueryStatus state={state} />{rows && <ul className="workflow-list">{rows.length ? rows.map(a => {
+      <QueryStatus state={state} />{rows && <PagedList items={rows} label="영농활동" key={[plantId, filter, linkFilter, plan?.plan_id].join('/')}>{pageItems => <ul className="workflow-list">{rows.length ? pageItems.map(a => {
         const link = links.get(a.event_id)
         return <li key={a.event_id} className={selected === a.event_id ? 'is-selected' : ''}><div className="workflow-card-heading"><div><b>{a.title}</b> <span className="badge badge-neutral">{workflowStates[a.status]}</span></div><button className={canReview && a.status === 'draft' ? 'btn-primary' : 'icon-btn'} disabled={!!form || busy} aria-pressed={selected === a.event_id} onClick={() => selectActivity(a.event_id)}>{canReview && a.status === 'draft' ? '검토하기' : '활동 상세'}</button></div><p>{activityTypeLabel(a.activity_type)} · {workflowTime(a.started_at)} · 증빙 {a.evidence_count}건</p>
           {canReadContext && <div className="workflow-link-state">{link ? <>연결된 계획: <Link to={workflowPath('/plan-assessment', { plantId, planId: link.plan_id })}>{link.plan.title}</Link></> : context.data ? <>계획 미연결{plan && !planActivityIssues(plan, a).length && <> · 선택한 계획과 유형·기간 일치</>}</> : context.error ? '계획 연결 정보 조회 실패' : '계획 연결 정보 확인 중…'}</div>}
         </li>
-      }) : <li>{canReview && filter === 'draft' ? <>검토 대기 활동이 없습니다. <button className="icon-btn" onClick={() => setFilter('')}>전체 활동 · 검토 이력 보기</button></> : '해당하는 영농활동이 없습니다.'}</li>}</ul>}
+      }) : <li>{canReview && filter === 'draft' ? <>검토 대기 활동이 없습니다. <button className="icon-btn" onClick={() => setFilter('')}>전체 활동 · 검토 이력 보기</button></> : '해당하는 영농활동이 없습니다.'}</li>}</ul>}</PagedList>}
     </section>}
     {form && <QueryStatus state={context} />}
     {notice && <p role="status" className="workflow-notice">{notice}</p>}

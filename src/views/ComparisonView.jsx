@@ -1,5 +1,6 @@
+import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
-import { BarChart3, Wifi, WifiOff, RefreshCw } from 'lucide-react'
+import { BarChart3, Wifi, WifiOff } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { COMPARE_ROWS } from '../data/market'
 import { apiPlantsWithOverview, getToken } from '../lib/api'
@@ -23,17 +24,16 @@ const fmtTime = (t) => {
 }
 
 // 백엔드 실발전소 비교표. 백엔드가 주는 값(용량·현재출력·인버터수·수신상태)으로 구성.
-function RealCompare({ rows, plantId, selectPlant, canSwitchPlant, onReload }) {
+function RealCompare({ rows, plantId, selectPlant, canSwitchPlant }) {
   return (
     <div className="card">
       <div className="card-header">
         <span className="card-title"><BarChart3 /> 발전소별 실시간 비교 (백엔드)</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="badge badge-active"><Wifi size={13} /> 백엔드 연결됨</span>
-          <button className="icon-btn" onClick={onReload} title="다시 불러오기"><RefreshCw size={14} /></button>
         </div>
       </div>
-      <div className="table-wrap">
+      <PagedList items={rows} label="발전소 비교">{pageItems => <div className="table-wrap">
         <table className="data">
           <thead>
             <tr>
@@ -42,7 +42,7 @@ function RealCompare({ rows, plantId, selectPlant, canSwitchPlant, onReload }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {pageItems.map((r) => {
               const selected = r.id === plantId
               const ds = DS_BADGE[r.ds] || { cls: 'badge-neutral', label: r.ds || '-' }
               const st = STATUS_BADGE[r.status] || STATUS_BADGE.INACTIVE
@@ -68,7 +68,7 @@ function RealCompare({ rows, plantId, selectPlant, canSwitchPlant, onReload }) {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}</PagedList>
     </div>
   )
 }
@@ -187,7 +187,6 @@ export default function ComparisonView() {
           plantId={plantId}
           selectPlant={selectPlant}
           canSwitchPlant={canSwitchPlant}
-          onReload={load}
         />
       ) : (
         <MockCompare

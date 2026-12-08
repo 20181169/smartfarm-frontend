@@ -1,22 +1,36 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, ClipboardCheck, FileCheck2 } from 'lucide-react'
+import { ChevronRight, ClipboardCheck, FileCheck2 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { workflowPath } from '../lib/workflow'
-import './Workflow.css'
+import { apiFarmingActivities } from '../lib/api'
+import { useWorkflowQuery } from './WorkflowUI'
+
+const tasks = [
+  { tab: 'records', read: 'farming_activity:read', review: 'farming_activity:review', title: '수행 기록 검토', description: '작업 내용과 첨부 사진을 확인하고 확정하거나 보완을 요청합니다.', icon: ClipboardCheck },
+  { tab: 'reports', read: 'report:read', review: 'report:approve', title: '보고서 검토·서명', description: '발행된 보고서 원문과 승인·반려 이력을 확인합니다.', icon: FileCheck2 },
+]
+
+export function hasReviewTasks(hasPermission) {
+  return tasks.some(task => hasPermission(task.read) && hasPermission(task.review))
+}
+
+function PendingCount({ plantId }) {
+  const state = useWorkflowQuery(signal => apiFarmingActivities(plantId, signal), [plantId], false, { pollWhileVisible: true })
+  if (state.error) return <span>건수 확인 필요</span>
+  if (!state.data) return <span>건수 조회 중</span>
+  return <span>대기 {state.data.filter(row => row.status === 'draft').length}건</span>
+}
 
 export default function ReviewerTasks() {
   const { user, plant, plantId, hasPermission } = useApp()
-  if (user?.source !== 'api') return null
-  const activity = hasPermission('farming_activity:read') && hasPermission('farming_activity:review')
-  const report = hasPermission('report:read') && hasPermission('report:approve')
-  if (!activity && !report) return null
-  const context = { plantId: plant?._backend ? plantId : null, review: true }
+  const available = tasks.filter(task => hasPermission(task.read) && hasPermission(task.review))
+  if (user?.source !== 'api' || !available.length) return null
   return <section className="card reviewer-tasks" aria-label="현장관리자 검토 업무">
-    <h2>검토할 자료 찾기</h2>
-    <p className="text-muted">{plant?._backend ? `${plant.name} · ` : ''}담당자가 제출한 활동과 PDF 보고서는 각각 아래에서 검토합니다.</p>
-    <div className="reviewer-task-grid">
-      {activity && <Link className="reviewer-task" aria-label="영농활동 검토 바로가기" to={workflowPath('/my-compliance', context)}><ClipboardCheck size={24} /><div><strong>영농활동 검토</strong><p>제출된 작업 내용과 첨부 사진·증빙을 확인하고 승인하거나 반려합니다.</p><span>검토 대기 활동 보기 <ArrowRight size={14} /></span></div></Link>}
-      {report && <Link className="reviewer-task" aria-label="보고서 검토·서명 바로가기" to={workflowPath('/compliance-report', context)}><FileCheck2 size={24} /><div><strong>보고서 검토·서명</strong><p>보관된 PDF를 확인하고 승인 시 검토자의 이름·역할·시각을 서명 기록으로 남깁니다.</p><span>PDF 보고서 검토하기 <ArrowRight size={14} /></span></div></Link>}
-    </div>
+    <header><h2>영농 검수 업무</h2>{plant?._backend && <p className="text-muted">{plant.name}</p>}</header>
+    <div className="reviewer-task-grid">{available.map(({ tab, title, description, icon: Icon }) =>
+      <Link key={tab} className="reviewer-task" to={'/farming-workspace?tab=' + tab}>
+        <Icon size={22} aria-hidden="true" /><div><strong>{title}</strong>{tab === 'records' && plant?._backend
+          ? <PendingCount key={plantId} plantId={plantId} />
+          : <p>{description}</p>}</div><ChevronRight size={16} aria-hidden="true" />
+      </Link>)}</div>
   </section>
 }

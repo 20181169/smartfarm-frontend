@@ -3,7 +3,7 @@ import { Menu, Clock, LogOut, LogIn, Radio } from 'lucide-react'
 import { useApp } from '../../context/useApp'
 import { nowStamp } from '../../lib/format'
 
-export default function TopHeader({ onToggleNav, onOpenAuth }) {
+export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAuth }) {
   const {
     plant, plantId, plantList, selectPlant, canSwitchPlant, user, logout, connected, isLive, liveState,
   } = useApp()
@@ -19,14 +19,14 @@ export default function TopHeader({ onToggleNav, onOpenAuth }) {
   return (
     <header className="top-header">
       <div className="brand">
-        <button className="nav-drawer-handle only-sm" onClick={onToggleNav} aria-label="메뉴">
+        <button className="nav-drawer-handle only-sm" ref={navToggleRef} onClick={onToggleNav} aria-controls="primary-sidebar" aria-expanded={navOpen} aria-label="메뉴">
           <Menu />
         </button>
         <span className="brand-title hide-sm">
           K 에너지 솔루션
         </span>
         <select
-          className="plant-select"
+          className="plant-select" aria-label="발전소 선택"
           value={plantId}
           disabled={!canSwitchPlant}
           onChange={(e) => selectPlant(e.target.value)}

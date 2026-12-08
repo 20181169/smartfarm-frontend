@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { X, RefreshCw } from 'lucide-react'
+import { X } from 'lucide-react'
 import { INVERTER_LOG_SAMPLE } from '../../data/market'
 import { apiTelemetryHistory, mapInverterTelemetry } from '../../lib/api'
 
@@ -56,7 +56,6 @@ function LiveInverterLog({ plantId, inverters }) {
         <select className="input" style={{ width: 'auto' }} value={range} onChange={(e) => setRange(Number(e.target.value))}>
           {RANGES.map((r) => <option key={r.minutes} value={r.minutes}>{r.label}</option>)}
         </select>
-        <button className="icon-btn" onClick={load} title="다시 불러오기"><RefreshCw size={14} /></button>
       </div>
 
       {state === 'loading' && <div className="text-muted" style={{ fontSize: 13, padding: '6px 2px' }}>불러오는 중…</div>}
@@ -146,7 +145,7 @@ export default function InverterLogModal({ count = 4, plantId, inverters = [], o
               ? <span className="badge badge-active" style={{ marginLeft: 8, fontSize: 11 }}>백엔드 실데이터</span>
               : <span className="badge badge-neutral" style={{ marginLeft: 8, fontSize: 11 }}>데모</span>}
           </h3>
-          <button className="modal-close" onClick={onClose}><X /></button>
+          <button className="modal-close" aria-label="닫기" onClick={onClose}><X /></button>
         </div>
         {live ? (
           <LiveInverterLog plantId={plantId} inverters={inverters.filter((iv) => iv.deviceId)} />

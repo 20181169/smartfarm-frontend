@@ -1,3 +1,4 @@
+import PagedList from '../../components/PagedList'
 import { useState } from 'react'
 import { apiPlanPreview, apiPlanAssessments, apiSavePlanAssessment } from '../../lib/api'
 import { workflowDate } from '../../lib/workflow'
@@ -16,6 +17,6 @@ export default function WorkspaceAssessment({ workspace: w }) {
       {preview.data?.valid_event_count === 0 && <p>이행 판정에는 계획에 연결한 확정 활동이 1건 이상 필요합니다.</p>}
       {!ready && <p className="fw-guide-note">취소되지 않은 계획의 종료 다음 날부터 최종 평가를 저장할 수 있습니다.</p>}
       <fieldset className="fw-live-fieldset" disabled={!ready || !preview.data || preview.loading || mutation.busy}><Field label="작업 계획 최종 평가"><select required value={result} onChange={e => setResult(e.target.value)}><option value="">평가 선택</option>{Object.entries(RESULTS).map(([key, text]) => <option value={key} key={key} disabled={!eligible(key)}>{text}</option>)}</select></Field><Field label="작업 계획 평가 의견"><textarea rows={3} required maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></Field><button className={button(true)} disabled={!eligible(result) || !comment.trim()}>작업 계획 평가 저장</button></fieldset>
-    </form>}<MutationStatus state={mutation} />{history.data?.map(entry => <article className="fw-record" key={entry.assessment_id}><strong>{RESULTS[entry.new_result]}</strong><p>{entry.comment}</p><small>{dateTime(entry.assessed_at)}</small></article>)}
+    </form>}<MutationStatus state={mutation} />{<PagedList items={history.data} label="평가 이력">{pageItems => pageItems?.map(entry => <article className="fw-record" key={entry.assessment_id}><strong>{RESULTS[entry.new_result]}</strong><p>{entry.comment}</p><small>{dateTime(entry.assessed_at)}</small></article>)}</PagedList>}
   </section>
 }
