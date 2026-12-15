@@ -1,3 +1,4 @@
+import { eligibleEvidenceStatus } from './workflow.js'
 import { riceCultivationNotes } from './riceCultivationNotes.js'
 
 export function guideTaskDescription(task, crop) {
@@ -42,8 +43,8 @@ export function planSubmissionPayload(form, guide, plantId) {
   if (equipment?.length > 4000 || description?.length > 4000) throw new Error('장비와 계획 설명은 각각 4,000자 이내로 입력해 주세요.')
   return { plant_id: plantId, plan_year: year, guide_version_id: guide.current_version.guide_version_id, available_manpower, equipment, description, task_adjustments }
 }
-export function usableWorkspaceEvidence(rows, usage, plantId, ownEventId) {
-  return rows.filter(row => row.plant_id === plantId && row.status === 'confirmed' && (!usage.has(row.analysis_id) || usage.get(row.analysis_id).event_id === ownEventId))
+export function usableWorkspaceEvidence(rows, usage, plantId, ownEventId, planId) {
+  return rows.filter(row => row.plant_id === plantId && eligibleEvidenceStatus(row.status, planId) && (!usage.has(row.analysis_id) || usage.get(row.analysis_id).event_id === ownEventId))
 }
 
 // Analysis IDs identify analyses, so compare the actual originals. Size is

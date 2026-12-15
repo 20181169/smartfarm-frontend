@@ -2,7 +2,7 @@ import PagedList, { ListPagination } from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiReportEvidenceImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
+import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiEvidencePreviewImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
 import './ReportCenterView.css'
 import Download from './ReportDownload'
 import ReportApproval from './ReportApproval'
@@ -12,7 +12,7 @@ import { activityTypeLabel, archivedReportFilename, countReportActivitiesInPerio
 
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '평가 제외' }
 const RESULTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
-const STATUSES = { confirmed: '확정', pending: '검토 대기', draft: '초안', rejected: '반려', cancelled: '취소' }
+const STATUSES = { candidate: 'AI 미검수 후보', confirmed: '확정', pending: '검토 대기', draft: '초안', rejected: '반려', cancelled: '취소' }
 const num = (v) => v == null ? '—' : Number(v).toLocaleString('ko-KR')
 const time = (v) => !v || Number.isNaN(new Date(v).getTime()) ? '확인 불가' : new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)
@@ -29,13 +29,13 @@ function Evidence({ evidence, plantId, planId }) {
   const canView = hasPermission('vision:read')
   const [open, setOpen] = useState(false)
   const [state, setState] = useState({})
-  const imageType = !canView ? null : evidence.annotated_image_url ? 'annotated' : evidence.source_image_url ? 'source' : null
+  const imageType = !canView ? null : evidence.status === 'confirmed' && evidence.annotated_image_url ? 'annotated' : evidence.source_image_url ? 'source' : null
   useEffect(() => {
     if (!open || !imageType) return undefined
     const controller = new AbortController()
     let url
     setState({ loading: true })
-    apiReportEvidenceImage(evidence.analysis_id, imageType, controller.signal).then((blob) => {
+    apiEvidencePreviewImage(evidence.analysis_id, imageType === 'annotated' ? 'confirmed' : null, controller.signal).then((blob) => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(blob); setState({ url })
     }).catch((e) => { if (!controller.signal.aborted) setState({ error: message(e) }) })
@@ -45,7 +45,7 @@ function Evidence({ evidence, plantId, planId }) {
     <div className="report-row"><span>{time(evidence.evidence_at)} · {STATUSES[evidence.status] || evidence.status}</span>
       {imageType ? <button className="icon-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '증빙 닫기' : '증빙 이미지 보기'}</button> : <span className="text-muted">{canView ? '저장된 이미지 없음' : '증빙 이미지 조회 권한 없음'}</span>}</div>
     {canView && <Link to={workflowPath('/cctv', { plantId, planId, analysisId: evidence.analysis_id })}>증빙 상세 · 검토 이력</Link>}
-    <p className="report-copy">탐지: {evidence.detections?.length ? evidence.detections.map((d) => `${d.label}${Number.isFinite(d.confidence) ? ` ${(d.confidence * 100).toFixed(1)}%` : ''}`).join(' · ') : '탐지 객체 없음'}</p>
+    <p className="report-copy">{evidence.status === 'candidate' ? 'AI 미검수 후보 · 확정 통계 제외' : '탐지'} · {evidence.detections?.length ? evidence.detections.map((d) => `${d.label}${Number.isFinite(d.confidence) ? ` ${(d.confidence * 100).toFixed(1)}%` : ''}`).join(' · ') : '탐지 객체 없음'}</p>
     {evidence.latest_review && <p className="report-copy">최근 검토: {STATUSES[evidence.latest_review.new_status] || evidence.latest_review.new_status} · {evidence.latest_review.comment || '의견 없음'}</p>}
     {open && (state.loading ? <p role="status">증빙을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} /> : state.url && <img src={state.url} alt="보고서 영농활동 AI 증빙" />)}
   </div>

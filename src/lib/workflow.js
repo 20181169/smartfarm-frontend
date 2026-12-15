@@ -1,5 +1,5 @@
-export const workflowStates = { draft: '검토 대기', confirmed: '확정', cancelled: '반려', candidate: '후보', pending: '검토 대기', rejected: '반려', approved: '승인 완료' }
-export const workflowTime = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '미등록'
+export const workflowStates = { draft: '검토 대기', confirmed: '확정', cancelled: '반려', candidate: 'AI 미검수 후보', pending: '검토 대기', rejected: '반려', approved: '승인 완료' }
+export const workflowTime = value => value && !Number.isNaN(serverDate(value).getTime()) ? serverDate(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '미등록'
 export function workflowError(e, writing = false) {
   if (e.status === 401) return '로그인이 만료되었습니다. 다시 로그인해 주세요.'
   if (e.status === 403) return '이 작업을 수행할 권한이 없습니다. 담당 발전소와 권한을 확인해 주세요.'
@@ -7,17 +7,20 @@ export function workflowError(e, writing = false) {
   if (writing && (e.status === 0 || e.status >= 500)) return '처리 결과를 확인하지 못했습니다. 다시 제출하기 전에 이력을 새로 조회해 주세요.'
   return e.message || '요청을 처리하지 못했습니다.'
 }
-export function activityPayload(values, analysisIds, plantId) {
+export function activityPayload(values, analysisIds, plantId, planId) {
   const title = values.title.trim(), activity_type = values.activity_type.trim()
   if (!title || !activity_type) throw new Error('제목과 작업 유형을 입력해 주세요.')
   const ids = [...new Set(analysisIds)]
-  if (!ids.length || ids.length > 100) throw new Error('확정된 AI 증빙을 1~100개 선택해 주세요.')
-  return { ...(plantId ? { plant_id: plantId } : {}), title, activity_type, description: values.description.trim() || null, analysis_ids: ids }
+  if (!ids.length || ids.length > 100) throw new Error('AI 증빙을 1~100개 선택해 주세요.')
+  return { ...(plantId ? { plant_id: plantId } : {}), ...(plantId && planId ? { plan_id: planId } : {}), title, activity_type, description: values.description.trim() || null, analysis_ids: ids }
 }
 export function canResubmitActivity(has, activity) { return has('farming_activity:update') && activity.status === 'cancelled' }
 export function canReviewActivity(has, activity) { return has('farming_activity:review') && activity.status === 'draft' }
-export function availableEvidence(rows, occupied, plantId) {
-  return rows.filter(row => row.plant_id === plantId && row.status === 'confirmed' && !occupied.has(row.analysis_id))
+export function eligibleEvidenceStatus(status, planId) {
+  return status === 'confirmed' || (!!planId && status === 'candidate')
+}
+export function availableEvidence(rows, occupied, plantId, planId) {
+  return rows.filter(row => row.plant_id === plantId && eligibleEvidenceStatus(row.status, planId) && !occupied.has(row.analysis_id))
 }
 
 export const ACTIVITY_TYPES = {
@@ -27,9 +30,14 @@ export const ACTIVITY_TYPES = {
 const guideActivityLabels = { seedling: '육묘', spraying: '방제', growth_management: '생육 관리' }
 export const activityTypeLabel = value => ACTIVITY_TYPES[value] || guideActivityLabels[value] || value || '작업 유형 미등록'
 
+function serverDate(value) {
+  const naiveTimestamp = typeof value === 'string' && /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(value)
+  return new Date(naiveTimestamp ? value + 'Z' : value)
+}
+
 export function workflowDate(value = new Date()) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-  const date = new Date(value)
+  const date = serverDate(value)
   if (!value || Number.isNaN(date.getTime())) return ''
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -55,14 +63,16 @@ export function planPeriod(granularity, start, end) {
 
 export function activityStartFromEvidence(rows) {
   return rows.map(row => row?.captured_at || row?.analyzed_at)
-    .filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0]
+    .filter(Boolean).sort((a, b) => serverDate(a) - serverDate(b))[0]
 }
 
-export function photoAttachmentIssue(photo, plan) {
+export function photoAttachmentIssue(photo, plan, earliestDay) {
   if (!plan) return '계획 선택 후 첨부 가능'
+  if (plan.status && plan.status !== 'scheduled') return '예정된 계획에만 첨부 가능'
   const day = workflowDate(photo.captured_at || photo.analyzed_at || null)
   if (!day) return '사진 날짜 미확인 · 첨부 불가'
-  if (day < plan.planned_start_date || day > plan.planned_end_date) return '계획 기간 밖 · 첨부 불가'
+  const firstDay = earliestDay && earliestDay < day ? earliestDay : day
+  if (firstDay < plan.planned_start_date || firstDay > plan.planned_end_date) return '계획 기간 밖 · 첨부 불가'
   return ''
 }
 

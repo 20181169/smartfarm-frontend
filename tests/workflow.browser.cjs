@@ -46,13 +46,13 @@ const roles = {
    if(api==='/auth/me')return json({user_id:activeRole,name:'검증 사용자',email:activeRole+'@fixture.local',role_code:activeRole,role_name:activeRole,level:activeRole==='PLANT_OPERATOR'?70:10,permissions:roles[activeRole]});
    if(api==='/plants')return list([plant]);
    if(api==='/farming-activities'&&method==='POST'){
-    assert.ok(body.analysis_ids.length);const a={...event('new-event','draft',body.analysis_ids[0]),...body};events.push(a);reviews[a.event_id]=[];return json(a,201);
+    assert.ok(body.analysis_ids.length);const a={...event('new-event','draft',body.analysis_ids[0]),updated_at:'2026-10-21T02:18:02.123456Z',...body};events.push(a);reviews[a.event_id]=[];return json(a,201);
    }
    if(api==='/farming-activities')return list(events);
    const activityMatch=api.match(/^\/farming-activities\/([^/]+)(\/reviews|\/review)?$/);
    if(activityMatch){const [,id,suffix]=activityMatch,a=events.find(e=>e.event_id===id);assert.ok(a,'unknown event');
     if(suffix==='/reviews')return list(reviews[id]);
-    if(method==='PATCH'&&suffix==='/review'){reviews[id].unshift({review_id:'review-'+writes.length,previous_status:a.status,new_status:body.status,comment:body.comment,reviewed_at:date,reviewer_user_id:role});a.status=body.status;return json(reviews[id][0]);}
+    if(method==='PATCH'&&suffix==='/review'){if(a.plan_id){assert.equal(body.expected_updated_at,a.updated_at); if(body.status==='confirmed'){a.matched_plan_id=a.plan_id;matches.push({match_id:'m1', plan_id:a.plan_id,event_id:id,event_title:a.title,event_status:'confirmed',event_started_at:date,activity_type:a.activity_type})}}reviews[id].unshift({review_id:'review-'+writes.length,previous_status:a.status,new_status:body.status,comment:body.comment,reviewed_at:date,reviewer_user_id:role});a.status=body.status;return json(reviews[id][0]);}
     if(method==='PATCH'){assert.equal(a.status,'cancelled');assert.ok(!('plant_id'in body));assert.ok(!('status'in body));Object.assign(a,body,{status:'draft',confirmed_by_user_id:null,confirmed_at:null});return json(a)}
     return json(a);
    }
@@ -160,13 +160,8 @@ const roles = {
    const inspector=await session('INSPECTOR',operator.store),review=inspector.p;
    await inspector.go('my-compliance?plant=p1&plan=plan1&activity=new-event');
    await review.getByLabel('활동 검토 결과',{exact:true}).selectOption('confirmed');
-   await review.getByLabel('활동 연결 계획',{exact:true}).selectOption('plan1');
-   inspector.failOnce('/farming-plans/plan1/matches',409);
+   assert.equal(await review.getByLabel('활동 연결 계획',{exact:true}).count(),0);
    await review.getByRole('button',{name:'활동 확정 및 계획 연결',exact:true}).click();
-   await review.getByRole('button',{name:'계획 연결 다시 시도',exact:true}).waitFor();
-   assert.equal(operator.store.events.find(a=>a.event_id==='new-event').status,'confirmed');
-   assert.equal(operator.store.matches.length,0);
-   await review.getByRole('button',{name:'계획 연결 다시 시도',exact:true}).click();
    await review.getByText('계획 연결 완료',{exact:true}).waitFor();
    assert.equal(inspector.writes.filter(w=>w.api==='/farming-activities/new-event/review').length,1);
    assert.equal(operator.store.matches[0].event_id,'new-event');
@@ -190,7 +185,7 @@ const roles = {
    const admin=await session('SYS_ADMIN',operator.store);await admin.go('my-compliance?plant=p1&activity=new-event');await admin.p.getByText('계획 연결 완료',{exact:true}).waitFor();assert.deepEqual(admin.writes,[]);
    await admin.go('plan-assessment?plant=p1&plan=plan1');await admin.p.getByRole('button',{name:'계획 수정',exact:true}).click();await admin.p.getByLabel('수정 작업 유형',{exact:true}).selectOption('harvesting');await admin.p.getByRole('button',{name:'계획 수정 저장',exact:true}).click();await admin.p.getByRole('alert').filter({hasText:'이미 연결된 확정 활동과 맞지 않습니다'}).waitFor();assert.deepEqual(admin.writes,[]);
    await operator.close();await inspector.close();await admin.close();
-   results.push('integrated: operator plan-to-activity, inspector approval + link-only retry, shared persisted links, plan-period report generation, inspector final approval, operator download, admin read-only verification');
+   results.push('integrated: operator plan-to-activity, inspector approval + atomic plan match, shared persisted links, plan-period report generation, inspector final approval, operator download, admin read-only verification');
   }
   {
    const s=await session('PLANT_OPERATOR'),{p}=s;

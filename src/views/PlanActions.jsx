@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../context/useApp'
-import { apiUpdatePlan, apiCancelPlan, apiMatchCandidates, apiMatchActivity } from '../lib/api'
+import { apiUpdatePlan, apiCancelPlan, apiMatchCandidates, apiMatchActivity, apiFarmingActivity } from '../lib/api'
 import { useWorkflowMutation, useWorkflowQuery, MutationStatus, QueryStatus } from '../components/WorkflowUI'
 import { workflowTime } from '../lib/workflow'
 import { Link } from 'react-router-dom'
@@ -16,7 +16,14 @@ function MatchForm({ plan, matches, onDone, onBusy, disabled }) {
   return <form className="workflow-form" onSubmit={e => {
     e.preventDefault()
     if (disabled || !hasPermission('farming_match:update') || !candidates?.some(a => a.event_id === eventId)) return
-    mutation.run(() => apiMatchActivity(plan.plan_id, { event_id: eventId, comment: comment.trim() || null }), onDone)
+    mutation.run(async () => {
+      const latest = await apiFarmingActivity(eventId)
+      if (latest.plan_id || latest.matched_plan_id || latest.status !== 'confirmed') {
+        state.reload()
+        throw new Error('일지의 연결 상태가 변경되었습니다. 연결할 수 있는 활동을 다시 선택해 주세요.')
+      }
+      return apiMatchActivity(plan.plan_id, { event_id: eventId, comment: comment.trim() || null })
+    }, onDone)
   }}><h4>확정된 영농활동 연결</h4><QueryStatus state={state} /><fieldset disabled={disabled || mutation.busy}>
     <p className="text-muted">같은 발전소·작업 유형이며, 활동일이 계획 기간 안에 있고, 다른 계획에 연결되지 않은 확정 활동이 표시됩니다.</p>
     <label>연결할 활동<select required aria-label="연결할 활동" value={eventId} onChange={e => setEventId(e.target.value)}><option value="">활동 선택</option>{candidates?.map(a => <option key={a.event_id} value={a.event_id}>{a.title} · {activityTypeLabel(a.activity_type)} · {workflowTime(a.started_at)} · 증빙 {a.evidence_count}건 · 확정</option>)}</select></label>

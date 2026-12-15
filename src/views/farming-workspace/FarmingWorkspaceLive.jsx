@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../../context/useApp'
-import { apiFarmingPlans, apiPlanSubmissions, apiFarmingActivities, apiEvidenceUsage, apiWorkflowContext, apiPlanMatches } from '../../lib/api'
+import { apiFarmingPlans, apiPlanSubmissions, apiFarmingActivities, apiEvidenceUsage } from '../../lib/api'
 import { QueryStatus, useWorkflowQuery } from '../../components/WorkflowUI'
 import WorkspacePlans from './WorkspacePlans'
 import WorkspaceGallery from './WorkspaceGallery'
@@ -43,20 +43,16 @@ function LiveWorkspace() {
   const plans = useWorkflowQuery(signal => hasPermission('farming_plan:read') ? apiFarmingPlans(plantId, signal) : Promise.resolve([]), [plantId, version], true)
   const submissions = useWorkflowQuery(signal => hasPermission('farming_plan:read') ? apiPlanSubmissions(plantId, signal) : Promise.resolve([]), [plantId, version], true)
   const recordsList = tab === 'records' && !view && !params.has('activity')
-  const events = useWorkflowQuery(signal => tab === 'records' && hasPermission('farming_activity:read') ? apiFarmingActivities(plantId, signal) : Promise.resolve([]), [plantId, version, tab], true,
-    { pollWhileVisible: recordsList && hasPermission('farming_activity:read') })
   // A missing parameter uses the default plan; an empty one preserves explicit deselection.
   const planId = params.get('plan') ?? submissions.data?.[0]?.plans?.[0]?.plan_id ?? plans.data?.[0]?.plan_id ?? ''
   const plan = plans.data?.find(p => p.plan_id === planId && p.plant_id === plantId)
   const scopedList = recordsList && params.get('scope') === 'plan'
-  const context = useWorkflowQuery(async signal => {
-    if (tab !== 'records' || view === 'write' || view === 'assess' || !hasPermission('farming_plan:read') || !hasPermission('farming_match:read')) return null
-    if (!scopedList) return apiWorkflowContext(plantId, signal)
-    if (!plan) return null
-    const links = await apiPlanMatches(plan.plan_id, signal)
-    return { scopePlanId: plan.plan_id, matches: links.map(match => ({ ...match, plan })) }
-  }, [plantId, version, tab, view, recordsList, scopedList, scopedList && plan?.plan_id], false, { pollWhileVisible: scopedList && !!plan })
-  const evidenceActive = tab === 'gallery' && !params.has('evidence') && view !== 'upload'
+  const filterPlan = scopedList ? planId : undefined
+  const events = useWorkflowQuery(signal => {
+    if (tab !== 'records' || !hasPermission('farming_activity:read') || scopedList && !filterPlan) return Promise.resolve([])
+    return apiFarmingActivities(plantId, signal, filterPlan)
+  }, [plantId, version, tab, scopedList, filterPlan], false, { pollWhileVisible: recordsList })
+  const evidenceActive = tab === 'gallery' && view !== 'upload'
   const usage = useWorkflowQuery(signal => evidenceActive && hasPermission('farming_activity:read') ? apiEvidenceUsage(plantId, signal) : Promise.resolve(new Map()), [plantId, version, evidenceActive])
   // This workspace is keyed by account and plant. Keep unfinished records apart by plan.
   const draft = drafts[planId] || {}
@@ -64,9 +60,6 @@ function LiveWorkspace() {
   const editing = draft.editing
   const updateDraft = (update, id = planId) => setDrafts(previous => ({
     ...previous, [id]: { ...previous[id], ...update(previous[id] || {}) },
-  }))
-  const setSelection = update => updateDraft(current => ({
-    selection: typeof update === 'function' ? update(current.selection || []) : update,
   }))
   const clearDraft = () => setDrafts(previous => {
     const next = { ...previous }
@@ -83,7 +76,7 @@ function LiveWorkspace() {
   })
   const go = next => navigate({ tab: next, view: null, activity: null, evidence: null, issueEvidence: null, report: null, offset: null, scope: null, plan: planId || (next === 'plan' ? null : params.get('plan')) })
   const changed = () => setVersion(v => v + 1)
-  const shared = { user, plant, plantId, hasPermission, plans, submissions, events, context, usage, selection, setSelection, editing, draft, updateDraft, clearDraft, view, plan, planId, params, navigate, go, changed, version }
+  const shared = { user, plant, plantId, hasPermission, plans, submissions, events, usage, selection, editing, draft, updateDraft, clearDraft, view, plan, planId, params, navigate, go, changed, version }
   return <div className="farming-workspace"><div className="fw-screen">
     <WorkspaceNavigation tab={tab} go={go} reviewer={hasReviewTasks(hasPermission)} />
     {tab === 'records' && hasPermission(readable.records) && view === 'assess' &&

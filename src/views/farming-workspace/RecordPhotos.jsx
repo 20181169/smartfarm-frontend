@@ -10,14 +10,17 @@ export default function RecordPhotos({ photos, onDetail }) {
   const photo = photos[index]
   function step(offset) {
     const next = photos[index + offset]
-    if (next) setSelected(next.analysis_id)
+    if (next) {
+      dialog.current.focus()
+      setSelected(next.analysis_id)
+    }
   }
   return <>
     <button type="button" className={button()} aria-haspopup="dialog" onClick={() => {
       setSelected(photos[0].analysis_id)
       dialog.current.showModal()
     }}><Images size={16} aria-hidden="true" />첨부 사진 보기 ({photos.length}장)</button>
-    <dialog ref={dialog} className="fw-photo-viewer" aria-label="첨부 사진 보기" onClose={() => setSelected(null)}
+    <dialog tabIndex={-1} ref={dialog} className="fw-photo-viewer" aria-label="첨부 사진 보기" onClose={() => setSelected(null)}
       onKeyDown={e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault()

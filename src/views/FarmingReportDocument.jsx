@@ -12,7 +12,7 @@ const LABELS = {
 }
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '제외' }
 const ASSESSMENTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
-const STATES = { draft: '검토 전', confirmed: '확정', cancelled: '취소', candidate: '후보', pending: '검토 대기', rejected: '반려' }
+const STATES = { draft: '검토 전', confirmed: '확정', cancelled: '취소', candidate: 'AI 미검수 후보', pending: '검토 대기', rejected: '반려' }
 const list = value => Array.isArray(value) ? value : []
 const text = value => value === null || value === undefined || value === '' ? '—' : String(value)
 const label = value => LABELS[value] || text(value)
@@ -158,7 +158,7 @@ function buildSections(report) {
   images.forEach((item, i) => {
     imageBlocks.push(block(<article className="report-evidence-card" data-record="evidence"><div className="report-record-title"><h3>증빙 {String(i + 1).padStart(2, '0')}</h3><Badge value={item.status} /></div><div className="report-image-frame"><img src={item.report_image_data_url} alt={`영상 증빙 ${i + 1}`} data-report-evidence-image="true" /></div><dl className="report-image-fields"><Field title="연결 활동">{text(item.event_title)}</Field><Field title="촬영 / 분석 시각">{timestamp(item.evidence_at)}</Field><Field title="분석 식별번호">{text(item.analysis_id)}</Field><Field title="이미지 구분">{item.report_image_type === 'annotated' ? '탐지 표시 이미지' : '원본 이미지'}</Field></dl></article>))
     const detections = list(item.detections)
-    for (let start = 0; start < detections.length; start += 12) imageBlocks.push(block(<div className="report-detection-detail"><span>증빙 {i + 1} · 객체별 예측 신뢰도</span><div className="report-count-list">{detections.slice(start, start + 12).map((d, j) => <span key={j}>{label(d.label)} <b>{confidence(d.confidence)}</b></span>)}</div></div>))
+    for (let start = 0; start < detections.length; start += 12) imageBlocks.push(block(<div className="report-detection-detail"><span>증빙 {i + 1} · {item.status === 'candidate' ? '미검수 예측 · 확정 통계 제외' : '객체별 예측 신뢰도'}</span><div className="report-count-list">{detections.slice(start, start + 12).map((d, j) => <span key={j}>{label(d.label)} <b>{confidence(d.confidence)}</b></span>)}</div></div>))
   })
   if (!images.length) imageBlocks.push(block(<Empty>PDF에 포함된 증빙 이미지가 없습니다. 영상 증빙 건수와 이미지 포함 건수는 다를 수 있습니다.</Empty>))
 

@@ -16,5 +16,5 @@ export function canRunVision(user) {
 }
 
 export function canReviewVision(user) {
-  return ['PLANT_OPERATOR', 'SYS_ADMIN'].includes(user?.roleCode) && hasPermission(user, 'vision:review')
+  return hasPermission(user, 'vision:review')
 }

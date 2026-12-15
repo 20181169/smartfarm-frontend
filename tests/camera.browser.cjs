@@ -206,15 +206,12 @@ const dummyUrl = 'rtsp://fixture:fake-password@camera/main?token=fake-secret'
       assert.equal(query.status, 'candidate')
       assert.equal(query.label, 'tractor')
       await p.getByRole('button', { name: '결과 확인', exact: true }).click()
-      if (role === 'PLANT_OPERATOR') {
+      {
         await p.getByLabel('영상 검토 결과', { exact: true }).selectOption('confirmed')
         await p.getByLabel('영상 검토 의견', { exact: true }).fill('자동 촬영 증빙 확인')
         await p.getByRole('button', { name: '검토 결과 저장', exact: true }).click()
         await p.getByText('자동 촬영 증빙 확인', { exact: true }).waitFor()
         assert.deepEqual(s.writes.at(-1).body, { status: 'confirmed', comment: '자동 촬영 증빙 확인' })
-      } else {
-        assert.equal(await p.getByRole('button', { name: '검토 결과 저장', exact: true }).count(), 0)
-        assert.equal(s.writes.length, 0)
       }
       assert.equal(s.reads.some(r => r.api === '/devices'), false)
       await s.close(); results.push(`${role}: configuration denied, evidence metadata/date filters, permission-aware review`)

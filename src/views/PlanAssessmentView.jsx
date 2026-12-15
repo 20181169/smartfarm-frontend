@@ -4,7 +4,7 @@ import { ClipboardCheck } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import {
   apiAssessmentPlants, apiFarmingPlans, apiFarmingPlan, apiPlanMatches, apiPlanPreview,
-  apiPlanAssessments, apiSavePlanAssessment, apiFarmingActivity, apiAssessmentAnalysis, apiAssessmentImage,
+  apiPlanAssessments, apiSavePlanAssessment, apiFarmingActivity, apiAssessmentAnalysis, apiEvidencePreviewImage,
 } from '../lib/api'
 import './PlanAssessmentView.css'
 import PlanActions from './PlanActions'
@@ -14,7 +14,7 @@ import { activityTypeLabel, planActivityIssues, workflowDate, workflowPath } fro
 
 const RESULTS = { fulfilled: '이행', not_fulfilled: '미이행', unable_to_determine: '판단 불가' }
 const PHASES = { waiting: '대기', monitoring: '관찰 중', review_required: '검토 필요', excluded: '평가 제외' }
-const STATUSES = { draft: '초안', confirmed: '확정', cancelled: '취소', pending: '검토 대기', candidate: '후보', rejected: '반려' }
+const STATUSES = { draft: '초안', confirmed: '확정', cancelled: '취소', pending: '검토 대기', candidate: 'AI 미검수 후보', rejected: '반려' }
 const fmtTime = (value) => {
   if (!value) return '확인 불가'
   const date = new Date(value)
@@ -44,7 +44,7 @@ function Evidence({ evidence }) {
     setData(null)
     Promise.allSettled([
       apiAssessmentAnalysis(evidence.analysis_id, controller.signal),
-      apiAssessmentImage(evidence.analysis_id, controller.signal),
+      apiEvidencePreviewImage(evidence.analysis_id, evidence.vision_status, controller.signal),
     ]).then(([detail, picture]) => {
       if (controller.signal.aborted) return
       if (picture.status === 'fulfilled') url = URL.createObjectURL(picture.value)
@@ -52,7 +52,7 @@ function Evidence({ evidence }) {
         error: [detail, picture].filter((r) => r.status === 'rejected').map((r) => errorText(r.reason)).join(' ') })
     })
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [opened, evidence.analysis_id, canRead])
+  }, [opened, evidence.analysis_id, evidence.vision_status, canRead])
   return <div className="assessment-evidence">
     <div className="assessment-row"><span>{fmtTime(evidence.evidence_at)} · {STATUSES[evidence.vision_status] || evidence.vision_status}</span>
       <button className="icon-btn" disabled={!canRead} aria-expanded={opened} onClick={() => setOpened((v) => !v)}>{opened ? '증빙 닫기' : '증빙 보기'}</button></div>

@@ -120,7 +120,7 @@ function ReportPreparation({ workspace: w, onCreated }) {
         <QueryStatus state={report} />
         {ready && <section className="fw-prepare-plans" aria-label="계획별 수행 기록">
           <h3>계획별 수행 기록</h3>
-          <p>기간 내 활동은 한국 시간 기준 작업 시작일로 집계합니다.</p>
+          <p>기간 내 활동은 한국 시간 기준 작업 시작일로 집계합니다. PDF에는 증빙 이미지가 최대 8장 포함됩니다. 미검수 후보 사진은 원본으로 표시되며 확정 탐지 통계에서 제외됩니다.</p>
           {plans.length === 0 && <p className="fw-empty">조회 기간에 해당하는 영농계획이 없습니다.</p>}
           <PagedList items={plans} label="기간별 이행 계획" key={from + to}>{pageItems => pageItems.map(plan => {
             const events = plan.matched_events || []
@@ -137,7 +137,7 @@ function ReportPreparation({ workspace: w, onCreated }) {
                     setSelected({ id: event.event_id, plan: plan.title })
                     dialog.current.showModal()
                   }}>
-                    <span>{event.title || event.event_title || '수행 기록'}</span>
+                    <span>{event.title || event.event_title || '수행 기록'}{(event.event_status === 'cancelled' || event.is_valid_evidence === false) && ' · 이행 집계 제외'}</span>
                     <small>{day || '작업일 미등록'}{day && (day < from || day > to) && ' (조회 기간 밖)'}</small>
                     <ChevronRight size={15} aria-hidden="true" />
                   </button>

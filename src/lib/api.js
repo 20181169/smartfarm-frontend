@@ -72,7 +72,9 @@ async function request(path, { method = 'GET', body, auth = true, signal, respon
       globalThis.dispatchEvent?.(new Event(AUTH_EXPIRED_EVENT))
     }
     // 표준 봉투는 message, 텔레메트리·대시보드 API(FastAPI HTTPException)는 detail 로 사유를 준다
-    const detail = typeof json?.detail === 'string' ? json.detail : null
+    const detail = Array.isArray(json?.detail)
+      ? json.detail.map(err => [err.loc?.slice(1).join('.'), err.msg].filter(Boolean).join(' · ')).join('\n')
+      : json?.detail
     const msg = json?.message || detail || `요청 실패 (${res.status})`
     throw new ApiError(msg, res.status, json?.error_code)
   }
@@ -170,7 +172,13 @@ export function apiFarmingReportData({
 
 export const apiFarmingActivity = (id, signal) => request(`/farming-activities/${encodeURIComponent(id)}`, { signal })
 export const apiAssessmentAnalysis = (id, signal) => request(`/vision/analyses/${encodeURIComponent(id)}`, { signal })
-export const apiAssessmentImage = (id, signal) => request(`/vision/analyses/${encodeURIComponent(id)}/image/annotated`, { signal, responseType: 'blob' })
+export async function apiEvidencePreviewImage(id, status, signal) {
+  if (status === 'confirmed') {
+    try { return await apiReportEvidenceImage(id, 'annotated', signal) }
+    catch (error) { if (error.status !== 404) throw error }
+  }
+  return apiReportEvidenceImage(id, 'source', signal)
+}
 
 /* -------------------------------------------------------- Farming reports */
 const REPORTS = '/farming-plans/reports'
@@ -682,7 +690,7 @@ export async function apiPlantsWithOverview({ withLive = false } = {}) {
 /* Farming workflow: backend owns scope, state transitions and signer identity. */
 export const apiReportApproval = (id, signal) => request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { signal })
 export const apiApproveReport = (id, body) => request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { method: 'POST', body })
-export const apiFarmingActivities = (plantId, signal) => assessmentPages('/farming-activities', { plant_id: plantId }, signal)
+export const apiFarmingActivities = (plantId, signal, planId) => assessmentPages('/farming-activities', { plant_id: plantId, ...(planId ? { plan_id: planId } : {}) }, signal)
 export const apiActivityReviews = (id, signal) => assessmentPages(`/farming-activities/${encodeURIComponent(id)}/reviews`, {}, signal)
 export const apiCreateActivity = body => request('/farming-activities', { method: 'POST', body })
 export const apiResubmitActivity = (id, body) => request(`/farming-activities/${encodeURIComponent(id)}`, { method: 'PATCH', body })
@@ -719,9 +727,9 @@ export async function apiEvidenceUsage(plantId, signal) {
   }
   return usage
 }
-export async function apiAvailableEvidence(plantId, ownEventId, signal) {
+export async function apiAvailableEvidence(plantId, ownEventId, signal, planId) {
   const [analyses, activities] = await Promise.all([
-    assessmentPages('/vision/analyses', { plant_id: plantId, status: 'confirmed' }, signal),
+    assessmentPages('/vision/analyses', { plant_id: plantId, ...(!planId && { status: 'confirmed' }) }, signal),
     apiFarmingActivities(plantId, signal),
   ])
   const occupied = new Set()
@@ -733,5 +741,5 @@ export async function apiAvailableEvidence(plantId, ownEventId, signal) {
     const details = await Promise.all(others.slice(i, i + 5).map(a => apiFarmingActivity(a.event_id, signal)))
     for (const detail of details) for (const ev of detail.evidence) occupied.add(ev.analysis_id)
   }
-  return availableEvidence(analyses, occupied, plantId)
+  return availableEvidence(analyses, occupied, plantId, planId)
 }

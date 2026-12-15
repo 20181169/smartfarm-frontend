@@ -2,7 +2,7 @@ import { useEffect, useState, useId, Children, isValidElement, cloneElement } fr
 import { apiReportEvidenceImage } from '../../lib/api'
 export const button = (primary = false) => `fw-button${primary ? ' fw-primary' : ''}`
 export const dateTime = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '미등록'
-export const STATUS = { candidate: '후보', pending: '검토 대기', confirmed: '확정', rejected: '반려', draft: '검토 대기', cancelled: '반려' }
+export const STATUS = { candidate: 'AI 미검수 후보', pending: '검토 대기', confirmed: '확정', rejected: '반려', draft: '검토 대기', cancelled: '반려' }
 export function Field({ label, children }) {
   const id = useId()
   return <div className="fw-field"><label htmlFor={id}>{label}</label>{Children.map(children, child => isValidElement(child) && ['input', 'select', 'textarea'].includes(child.type) ? cloneElement(child, { id }) : child)}</div>

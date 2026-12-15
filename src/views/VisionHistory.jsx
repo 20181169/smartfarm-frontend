@@ -9,7 +9,7 @@ import { visionFilters } from '../lib/camera'
 
 import { useWorkflowQuery, QueryStatus, ReviewHistory } from '../components/WorkflowUI'
 
-const STATUS = { candidate: '후보', pending: '검토 대기', confirmed: '확정', rejected: '반려' }
+const STATUS = { candidate: 'AI 미검수 후보', pending: '검토 대기', confirmed: '확정', rejected: '반려' }
 const message = e => e.status === 403 ? '분석 이력 조회 또는 검토 권한이 없습니다.' : e.message
 const time = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '시각 미등록'
 
@@ -24,6 +24,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
   const [reload, setReload] = useState(0)
   const canReadActivities = hasPermission('farming_activity:read')
   const usage = useWorkflowQuery(signal => canReadActivities ? apiEvidenceUsage(plantId, signal) : Promise.resolve(new Map()), [plantId, id, reload, refresh, canReadActivities])
+  const protectedPhoto = usage.data?.get(id)?.status === 'confirmed'
   const [imageType, setImageType] = useState('annotated')
   const reviews = useWorkflowQuery(signal => apiVisionReviews(id, signal), [id, reload, refresh])
   const [result, setResult] = useState('')
@@ -54,20 +55,20 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
   }, [id, imageType])
   async function review(event) {
     event.preventDefault()
-    if (pending.current || !result || (result === 'rejected' && !comment.trim()) || !canReviewVision(user)) return
+    if (pending.current || !result || (result === 'rejected' && (protectedPhoto || !comment.trim())) || !canReviewVision(user)) return
     pending.current = true; setSaving(true); setError(''); setNotice('')
     try {
       await apiReviewVision(id, { status: result, comment: comment.trim() || null })
       if (!alive.current) return
       setNotice('검토 결과를 저장했습니다.'); setResult(''); setComment(''); setReload(v => v + 1); onReviewed()
-    } catch (e) { if (alive.current) setError(e.status === 0 ? '저장 결과를 확인하지 못했습니다. 새로 조회한 후 다시 시도해 주세요.' : message(e)) }
+    } catch (e) { if (alive.current && e.status === 409) { setResult(''); setReload(v => v + 1) } if (alive.current) setError(e.status === 0 ? '저장 결과를 확인하지 못했습니다. 새로 조회한 후 다시 시도해 주세요.' : message(e)) }
     finally { pending.current = false; if (alive.current) setSaving(false) }
   }
   return <section className="stack" aria-label="저장된 분석 상세" style={{ marginTop: 16 }}>
     {state.loading ? <p role="status">분석 결과를 불러오는 중입니다.</p> : state.error ? <div role="alert">{state.error}<button onClick={() => setReload(v => v + 1)}>다시 조회</button></div> : <>
       <h3>분석 결과 · {STATUS[state.data.status] || state.data.status}</h3>
       {usage.error && <QueryStatus state={usage} />}
-      <div className="workflow-next">{usage.data?.get(id) ? <>이 증빙은 <b>{usage.data.get(id).title}</b> 활동에 사용되었습니다. <Link to={workflowPath('/my-compliance', { plantId, planId, eventId: usage.data.get(id).event_id })}>활동 · 검토 결과 보기</Link></> : usage.data && state.data.status === 'confirmed' ? hasPermission('farming_activity:create') ? <Link className="btn-primary" to={workflowPath('/my-compliance', { plantId, planId, analysisId: id, create: true })}>이 증빙으로 활동 등록</Link> : <Link to={workflowPath('/my-compliance', { plantId, planId })}>영농활동 검토로 이동</Link> : state.data.status === 'confirmed' ? '증빙 사용 현황을 확인한 뒤 활동을 등록할 수 있습니다.' : '담당자가 확정한 사진을 수행 기록에 첨부할 수 있습니다.'}</div>
+      <div className="workflow-next">{usage.data?.get(id) ? <>이 증빙은 <b>{usage.data.get(id).title}</b> 활동에 사용되었습니다. <Link to={workflowPath('/my-compliance', { plantId, planId, eventId: usage.data.get(id).event_id })}>활동 · 검토 결과 보기</Link></> : usage.data && (state.data.status === 'confirmed' || (planId && state.data.status === 'candidate')) ? hasPermission('farming_activity:create') ? <Link className="btn-primary" to={workflowPath('/my-compliance', { plantId, planId, analysisId: id, create: true })}>이 증빙으로 활동 등록</Link> : <Link to={workflowPath('/my-compliance', { plantId, planId })}>영농활동 검토로 이동</Link> : state.data.status === 'confirmed' ? '증빙 사용 현황을 확인한 뒤 활동을 등록할 수 있습니다.' : '계획 기반 일지에는 후보·확정 사진을 첨부할 수 있습니다.'}</div>
       <div className="text-muted">{time(state.data.analyzed_at)} · {state.data.model_id}</div>
       <p>촬영: {time(state.data.captured_at)}</p>
       <p>{sourceLabel(state.data.source_type)} · {cameraLabel(state.data.camera_id, devices)}</p>
@@ -77,10 +78,11 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
       <div className="table-wrap"><table className="data"><thead><tr><th>탐지 대상</th><th>탐지 점수</th></tr></thead><tbody>{state.data.detections?.map((d,i) => <tr key={d.detection_id || i}><td>{{ tractor: '트랙터', person: '사람', car: '승용차', truck: '트럭' }[d.label] || d.label}</td><td>{Number.isFinite(d.confidence) ? d.confidence.toFixed(2) : '—'}</td></tr>)}</tbody></table></div>
       {!state.data.detections?.length && <p>탐지된 객체가 없습니다.</p>}
       <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
+      {protectedPhoto && <p>승인된 일지에 연결된 사진입니다. 사진을 반려하려면 먼저 일지 승인을 취소하세요.</p>}
       {canReviewVision(user) && <form onSubmit={review} className="stack vision-review-form">
-        <label className="field">검토 결과<select aria-label="영상 검토 결과" required value={result} disabled={saving} onChange={e => setResult(e.target.value)}><option value="">선택하세요</option>{['confirmed','rejected','pending'].map(value => <option key={value} value={value} disabled={state.data.status === value}>{STATUS[value]}</option>)}</select></label>
+        <label className="field">검토 결과<select aria-label="영상 검토 결과" required value={result} disabled={saving} onChange={e => setResult(e.target.value)}><option value="">선택하세요</option>{['confirmed','rejected','pending'].map(value => <option key={value} value={value} disabled={state.data.status === value || (value === 'rejected' && protectedPhoto)}>{STATUS[value]}</option>)}</select></label>
         <label className="field">검토 의견<textarea aria-label="영상 검토 의견" required={result === 'rejected'} value={comment} disabled={saving} maxLength={2000} rows={3} onChange={e => setComment(e.target.value)} /></label>
-        <button className="btn-primary" disabled={saving || !result || (result === 'rejected' && !comment.trim())} type="submit">{saving ? '저장 중…' : '검토 결과 저장'}</button>
+        <button className="btn-primary" disabled={saving || !result || (result === 'rejected' && (protectedPhoto || !comment.trim()))} type="submit">{saving ? '저장 중…' : '검토 결과 저장'}</button>
       </form>}
     </>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
