@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { AlertTriangle, Download, Wifi, WifiOff } from 'lucide-react'
 import { ERROR_LOGS } from '../data/market'
 import { exportRowsToCsv } from '../lib/format'
-import { apiPlantsWithOverview, apiPlantAlerts, getToken } from '../lib/api'
+import { apiPlantsWithOverview, apiPlantAlerts, hasDataSession } from '../lib/api'
 import { buildRealLogs } from '../lib/collectorLogs'
 import { buildAlertLogs, mergeLogs } from '../lib/alertLogs'
 
@@ -24,7 +24,7 @@ export default function ErrorsView() {
   const [alertNote, setAlertNote] = useState('')
 
   const load = useCallback(async () => {
-    if (!getToken()) {
+    if (!hasDataSession()) {
       setState('idle')
       return
     }

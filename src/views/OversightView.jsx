@@ -39,7 +39,7 @@ function StatTile({ label, value, color, active, clickable, onClick }) {
 }
 
 export default function OversightView() {
-  const { connected, hasPermission, canViewDemo, backendPlants, plant, plantId } = useApp()
+  const { user, connected, hasPermission, canViewDemo, backendPlants, plant, plantId } = useApp()
   const mapRef = useRef(null)
   const mapObj = useRef(null)
   const groupRef = useRef(null)
@@ -74,7 +74,7 @@ export default function OversightView() {
         if (tries++ < 30) setTimeout(init, 100)
         return
       }
-      if (!mapRef.current || mapObj.current) return
+      if (user?.source === 'preview' || !mapRef.current || mapObj.current) return
       const map = L.map(mapRef.current, { zoomControl: true, attributionControl: false })
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map)
       groupRef.current = L.layerGroup().addTo(map)
@@ -146,7 +146,7 @@ export default function OversightView() {
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <ShieldCheck size={20} /> 발전소 통합관제
           {isBackend
-            ? <span className="badge badge-active" style={{ fontSize: 11 }}>백엔드 발전소</span>
+            ? <span className="badge badge-active" style={{ fontSize: 11 }}>{user?.source === 'preview' ? '샘플 발전소' : '백엔드 발전소'}</span>
             : <span className="badge badge-neutral" style={{ fontSize: 11 }}>데모 데이터</span>}
         </div>
         <div className="view-sub">
@@ -179,7 +179,7 @@ export default function OversightView() {
       )}
 
       {/* 지도 */}
-      <div className="card">
+      {user?.source !== 'preview' && <div className="card">
         <div className="card-header">
           <span className="card-title"><MapPin /> 지역별 사업장 현황</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -206,7 +206,7 @@ export default function OversightView() {
 
         {/* isolation: Leaflet 내부 z-index(400~1000)가 사이드바·헤더 위로 새지 않게 쌓임 맥락을 분리 */}
         <div ref={mapRef} style={{ height: 380, borderRadius: 12, overflow: 'hidden', background: 'var(--bg-subtle)', isolation: 'isolate' }} />
-      </div>
+      </div>}
 
       {isBackend && <ReviewerTasks />}
       {/* 우선 확인 대상 + 정기점검 (영농이행 = 데모. 백엔드 소스에선 미제공 안내) */}

@@ -41,8 +41,18 @@ export function getToken() {
 }
 
 let session = new AbortController()
+let previewRequest = null
+
+export function hasDataSession() {
+  return previewRequest !== null || !!getToken()
+}
+
+export function usePreviewData(read) {
+  previewRequest = read
+}
 
 export function resetApiSession() {
+  previewRequest = null
   session.abort()
   session = new AbortController()
   baselineCache.clear()
@@ -71,6 +81,11 @@ export class ApiError extends Error {
 }
 
 async function request(path, { method = 'GET', body, auth = true, signal, responseType, cache, expectedStatus } = {}) {
+  if (previewRequest) {
+    signal?.throwIfAborted()
+    if (method !== 'GET') throw new ApiError('샘플 화면에서는 저장하거나 결재할 수 없습니다.', 403)
+    return previewRequest(path)
+  }
   const multipart = body instanceof FormData
   const headers = multipart ? {} : { 'Content-Type': 'application/json' }
   if (auth) signal = signal ? AbortSignal.any([signal, session.signal]) : session.signal

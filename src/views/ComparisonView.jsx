@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { BarChart3, Wifi, WifiOff } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { COMPARE_ROWS } from '../data/market'
-import { apiPlantsWithOverview, getToken } from '../lib/api'
+import { apiPlantsWithOverview, hasDataSession } from '../lib/api'
 
 const DS_BADGE = {
   OK: { cls: 'badge-active', label: '정상' },
@@ -129,7 +129,7 @@ export default function ComparisonView() {
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    if (!getToken()) {
+    if (!hasDataSession()) {
       setState('idle')
       return
     }

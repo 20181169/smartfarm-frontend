@@ -21,7 +21,7 @@ const ROLES = demoEnabled ? [
 ] : []
 
 export default function AuthOverlay({ onClose, notice = '' }) {
-  const { apiSignIn, login } = useApp()
+  const { apiSignIn, login, openPreview } = useApp()
   const navigate = useNavigate()
   const dialog = useRef(null)
   useEffect(() => {
@@ -41,6 +41,12 @@ export default function AuthOverlay({ onClose, notice = '' }) {
   const pickRole = (r) => { setRoleKey(r.key); setError('') }
   // 관리자·감독관은 종합대시보드, 발전사업자는 현재상태로 시작 (통합 버전과 동일)
   const goHome = (u) => navigate((u.roleCode === 'VIEWER' || menuRoleOf(u) !== 'owner') && hasPermission(u, 'plant:read') ? '/oversight' : '/')
+
+  const showPreview = role => {
+    openPreview(role)
+    navigate(role === 'PLANT_OPERATOR' ? '/' : '/farming-workspace?tab=intro', { replace: true })
+    onClose()
+  }
 
   const doLogin = async (account, useSaved = false) => {
     if (loading) return
@@ -186,6 +192,18 @@ export default function AuthOverlay({ onClose, notice = '' }) {
             <LogIn /> {loading ? '로그인 중…' : '로그인'}
           </button>
         </form>
+
+        <section className="login-previews" aria-label="샘플 화면">
+          <h3>샘플 화면 <span>로그인 없이 모의 데이터로 살펴보기</span></h3>
+          <div>
+            <button type="button" className="icon-btn" disabled={loading} onClick={() => showPreview('PLANT_OPERATOR')}>
+              <Sprout aria-hidden="true" /> 발전소 담당자
+            </button>
+            <button type="button" className="icon-btn" disabled={loading} onClick={() => showPreview('ADMINISTRATIVE_ADMIN')}>
+              <FileCheck2 aria-hidden="true" /> 행정관리자
+            </button>
+          </div>
+        </section>
 
         {demoEnabled && <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0', color: 'var(--text-3)', fontSize: 11 }}>

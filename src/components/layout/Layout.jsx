@@ -76,6 +76,9 @@ export default function Layout() {
       <ReviewCountsProvider>
         {(user || demoEnabled) && <Sidebar area={workspace} open={navOpen} onClose={() => setNavOpen(false)} />}
         <main className="main">
+          {user?.source === 'preview' && <div className="preview-notice" role="status">
+            <strong>{user.roleName} 샘플 화면</strong> · 모의 데이터 · 저장 및 결재 불가
+          </div>}
           {user?.source === 'api' && !user.permissionsLoaded && <div className="card" role="alert">서버에서 권한 목록을 받지 못했습니다. 권한 연동이 필요한 기능은 사용할 수 없습니다. 백엔드 업데이트 후 다시 로그인해 주세요.</div>}
           {!user && !demoEnabled ? <button type="button" className="btn-primary" onClick={() => setAuthDismissed(false)}>로그인</button> : <Outlet />}
         </main>

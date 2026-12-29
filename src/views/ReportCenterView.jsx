@@ -3,7 +3,7 @@ import { useWorkflowQuery } from '../components/WorkflowUI'
 import PagedList, { ListPagination } from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
-import { reportReviewStage, canOpenReportReview } from '../lib/permissions'
+import { isWorkspaceUser, reportReviewStage, canOpenReportReview } from '../lib/permissions'
 import { useApp } from '../context/useApp'
 import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiArchivedReport, apiEvidencePreviewImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
 import './ReportCenterView.css'
@@ -236,6 +236,6 @@ export default function ReportCenterView() {
   const reviewTitle = stage === 'final' ? '보고서 최종 승인' : canOpenReportReview(user) ? '보고서 검토·서명' : '보고서 보관함'
   return <div className="view stack report-center">
     <div><div className="view-title"><FileCheck2 size={20} /> {reviewMode ? reviewTitle : '영농이행 리포트 센터'}</div><div className="view-sub">{reviewMode ? '보관된 PDF의 원문과 검토·서명 기록을 확인합니다.' : '발전소별 계획·평가·활동 증빙을 조회하고 PDF 보고서를 생성합니다.'}</div></div>
-    {user?.source === 'api' ? <Workspace key={`${user.email}:${params}`} initialPlantId={params.get('plant') || plantId} initialFrom={params.get('from')} initialTo={params.get('to')} planId={params.get('plan')} reviewMode={reviewMode} /> : <div className="card">실제 계정으로 로그인하면 담당 발전소의 보고서를 조회할 수 있습니다.</div>}
+    {isWorkspaceUser(user) ? <Workspace key={`${user.email}:${params}`} initialPlantId={params.get('plant') || plantId} initialFrom={params.get('from')} initialTo={params.get('to')} planId={params.get('plan')} reviewMode={reviewMode} /> : <div className="card">실제 계정으로 로그인하면 담당 발전소의 보고서를 조회할 수 있습니다.</div>}
   </div>
 }

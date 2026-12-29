@@ -198,7 +198,7 @@ function ApprovalPanel({ report: initial, onOpenPlan, standalone, refreshKey }) 
       </section>
     </div>
     {state.data && <>
-      {stage && !unverified && <ReviewForm key={report.checksum_sha256 + stage} report={report}
+      {user.source !== 'preview' && stage && !unverified && <ReviewForm key={report.checksum_sha256 + stage} report={report}
         stage={stage} checkReport={checkReport} onRefresh={result => {
           setError('')
           setSubmission(result)

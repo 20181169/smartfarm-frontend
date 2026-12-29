@@ -5,11 +5,12 @@ import { smpWon, recWon } from '../lib/format'
 import { RPS_PRICE } from '../data/market'
 import { hasKpxKey, loadMarket, peekMarket, smpNow, recSummary } from '../lib/kpx'
 import {
-  apiLogin, apiGetMe, apiAssessmentPlants, resetApiSession, requireLogin, requiresLogin, apiPlantLive, apiGetDevices, mapPlant, setToken, getToken,
+  usePreviewData, apiLogin, apiGetMe, apiAssessmentPlants, resetApiSession, requireLogin, requiresLogin, apiPlantLive, apiGetDevices, mapPlant, setToken, getToken,
   AUTH_EXPIRED_EVENT,
 } from '../lib/api'
+import { createPreview } from '../lib/preview'
 import { menuRoleOf } from '../lib/roles'
-import { currentUser, hasPermission as userHasPermission } from '../lib/permissions'
+import { isWorkspaceUser, currentUser, hasPermission as userHasPermission } from '../lib/permissions'
 import { canViewDemoData } from '../lib/uiPolicy'
 import { demoEnabled } from '../lib/demoMode'
 import { apiGetRegions } from '../lib/api'
@@ -78,11 +79,11 @@ export function AppProvider({ children }) {
   // 실계정은 서버가 반환한 관할 발전소만 선택한다. 데모 목록은 데모에서만 사용한다.
   const backendDisplay = useMemo(() => backendPlants.map(toDisplayPlant), [backendPlants])
   const plantList = useMemo(
-    () => user?.source === 'api' ? backendDisplay : MOCK_LIST,
+    () => isWorkspaceUser(user) ? backendDisplay : MOCK_LIST,
     [user?.source, backendDisplay]
   )
   const basePlant = useMemo(() => {
-    if (user?.source === 'api') return backendDisplay.find(p => p.id === plantId)
+    if (isWorkspaceUser(user)) return backendDisplay.find(p => p.id === plantId)
     return getPlant(plantId)
   }, [backendDisplay, plantId, user?.source])
   const isBackendPlant = !!basePlant?._backend
@@ -93,7 +94,7 @@ export function AppProvider({ children }) {
   const [marketRaw, setMarketRaw] = useState(() => peekMarket() ?? { status: hasKpxKey() ? 'loading' : 'nokey' })
   const [marketTick, setMarketTick] = useState(0)
   useEffect(() => {
-    if (!hasKpxKey()) return undefined
+    if (user?.source === 'preview' || !hasKpxKey()) return undefined
     let alive = true
     const load = async () => {
       const m = await loadMarket()
@@ -107,8 +108,11 @@ export function AppProvider({ children }) {
       clearInterval(t1)
       clearInterval(t2)
     }
-  }, [])
+  }, [user?.source])
   const market = useMemo(() => {
+    if (user?.source === 'preview') {
+      return { status: 'ok', loading: false, price: { smp: 112, rec: 74, weight: 1.5 } }
+    }
     const smp = smpNow(marketRaw.smp)
     const rec = recSummary(marketRaw.rec)
     return {
@@ -121,7 +125,7 @@ export function AppProvider({ children }) {
       price: { smp: smp?.avg ?? RPS_PRICE.smp, rec: rec?.price ?? RPS_PRICE.rec, weight: RPS_PRICE.weight },
     }
     // marketTick: 시간이 지나면 smpNow 가 고르는 '현재 시간대'가 바뀐다
-  }, [marketRaw, marketTick])
+  }, [marketRaw, marketTick, user?.source])
 
   // 테마 적용
   useEffect(() => {
@@ -272,7 +276,7 @@ export function AppProvider({ children }) {
   const noCoords = isBackendPlant && (plantLat == null || plantLng == null)
   const forecastAt = isBackendPlant && !noCoords ? { lat: plantLat, lng: plantLng } : null
   useEffect(() => {
-    if (noCoords || !basePlant || restoringSession) {
+    if (user?.source === 'preview' || noCoords || !basePlant || restoringSession) {
       setMeteo(null)
       return undefined
     }
@@ -289,7 +293,7 @@ export function AppProvider({ children }) {
       alive = false
       clearInterval(t)
     }
-  }, [plantId, plantLat, plantLng, noCoords, basePlant, restoringSession])
+  }, [plantId, plantLat, plantLng, noCoords, basePlant, restoringSession, user?.source])
 
   // 실시간 계측(MRT 정규화 텔레메트리)을 발전소 객체에 병합 → 뷰는 그대로 실데이터 표시.
   // 백엔드가 주는 값은 0이어도 그대로 노출하고(실측), 미제공 값(PEAK·인버터 온도·시세·이력)은
@@ -445,8 +449,16 @@ export function AppProvider({ children }) {
   )
 
   const logout = useCallback(() => {
-    if (!requiresLogin()) setToken(null)
+    if (user?.source !== 'preview' && !requiresLogin()) setToken(null)
     clearAccount()
+  }, [clearAccount, user?.source])
+
+  const openPreview = useCallback(roleCode => {
+    const { profile, read } = createPreview(roleCode)
+    clearAccount()
+    usePreviewData(read)
+    account.current = new AbortController()
+    setUser(profile)
   }, [clearAccount])
 
   const login = useCallback(u => {
@@ -516,6 +528,7 @@ export function AppProvider({ children }) {
     hasPermission,
     selectPlant,
     login,
+    openPreview,
     apiSignIn,
     logout,
     sessionExpired, // 로그인 만료로 자동 로그아웃됨 → 재로그인 안내

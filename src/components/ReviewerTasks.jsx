@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight, ClipboardCheck, FileCheck2 } from 'lucide-react'
-import { reportReviewStage, hasPermission } from '../lib/permissions'
+import { isWorkspaceUser, reportReviewStage, hasPermission } from '../lib/permissions'
 import { useApp } from '../context/useApp'
 import { useReviewCounts } from './ReviewCounts'
 
@@ -22,7 +22,7 @@ export default function ReviewerTasks() {
   const { user, plant } = useApp()
   const counts = useReviewCounts()
   const available = availableTasks(user)
-  if (user?.source !== 'api' || !available.length) return null
+  if (!isWorkspaceUser(user) || !available.length) return null
   return <section className="card reviewer-tasks" aria-label="현장관리자 검토 업무">
     <header><h2>영농 검수 업무</h2>{plant?._backend && <p className="text-muted">{plant.name}</p>}</header>
     <div className="reviewer-task-grid">{available.map(({ tab, title, description, icon: Icon }) =>

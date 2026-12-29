@@ -6,14 +6,18 @@ const restrictedActions = new Set([
   'report:generate', 'vision:run', 'vision:review',
 ])
 
+export function isWorkspaceUser(user) {
+  return user?.source === 'api' || user?.source === 'preview'
+}
+
 export function usesActivityReview(user) {
-  return user?.source === 'api' && oversightRoles.has(user.roleCode)
+  return isWorkspaceUser(user) && oversightRoles.has(user.roleCode)
 }
 
 export function hasPermission(user, permission) {
   if (usesActivityReview(user) && restrictedActions.has(permission)) return false
   if (permission === 'farming_activity:review' && user?.roleCode !== 'INSPECTOR') return false
-  return user?.source === 'api' && Array.isArray(user.permissions) && user.permissions.includes(permission)
+  return isWorkspaceUser(user) && Array.isArray(user.permissions) && user.permissions.includes(permission)
 }
 
 export function currentUser(me) {

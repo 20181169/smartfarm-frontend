@@ -5,7 +5,7 @@ import { Wifi, WifiOff, ServerCog } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { PLANTS } from '../data/plants'
 import { nf } from '../lib/format'
-import { apiAssessmentPlants, mapPlant, getToken } from '../lib/api'
+import { apiAssessmentPlants, mapPlant, hasDataSession } from '../lib/api'
 import PlantDetailModal from '../components/modals/PlantDetailModal'
 
 const list = Object.values(PLANTS)
@@ -31,7 +31,7 @@ function BackendPlants() {
   }
 
   const load = useCallback(async () => {
-    if (!getToken()) {
+    if (!hasDataSession()) {
       setState('idle')
       return
     }

@@ -1,7 +1,7 @@
 import { demoEnabled } from '../../lib/demoMode.js'
 import { workspaceForLocation } from '../../lib/workspaceNavigation.js'
 import { canRunVision } from '../../lib/uiPolicy.js'
-import { hasPermission, reportReviewStage, ROUTE_PERMISSIONS } from '../../lib/permissions.js'
+import { isWorkspaceUser, hasPermission, reportReviewStage, ROUTE_PERMISSIONS } from '../../lib/permissions.js'
 import {
   LayoutDashboard, Cpu, CalendarDays, FileText,
   Factory, AlertTriangle, Settings, BarChart3, ShieldCheck,
@@ -58,7 +58,7 @@ const allowed = (user, item) =>
   [...(ROUTE_PERMISSIONS[item.to] || []), ...(item.permissions || [])].every(code => hasPermission(user, code))
 
 export function hasWorkSidebar(user) {
-  return user?.source === 'api' && ['PLANT_OPERATOR', 'INSPECTOR'].includes(user.roleCode)
+  return isWorkspaceUser(user) && ['PLANT_OPERATOR', 'INSPECTOR'].includes(user.roleCode)
 }
 
 function workMenus(user) {
@@ -80,7 +80,7 @@ function workMenus(user) {
     { ...reports, label: '보고서 검토·서명', permissions: [...reports.permissions, 'report:review'], count: 'reports' },
   ] : [
     { tab: 'intro', label: '이용 안내', icon: BookOpen }, plan, records, gallery,
-    ...(hasWorkSidebar(user) ? [] : [assessment]), stage === 'final' ? { ...reports, label: '보고서 최종 승인', count: 'reports' } : reports, notes,
+    ...(hasWorkSidebar(user) ? [] : [assessment]), stage === 'final' ? { ...reports, label: '보고서 최종 승인', count: 'reports' } : reports, ...(user.source === 'preview' ? [] : [notes]),
   ], true)
   const cameras = group('camera', '카메라 관리', Video, [
     ...(canRunVision(user) ? [{ ...ITEM.cctv, label: 'CCTV · AI 분석' }] : []), ITEM.cameraSettings, ITEM.capturePolicies,
@@ -105,7 +105,7 @@ function workMenus(user) {
 
 function allNavigationItems(user, menuRole, sample = false) {
   const ordered = NAV_BY_ROLE[menuRole] || NAV_BY_ROLE.owner
-  if (user?.source !== 'api') return [ITEM.farmingWorkspace, ...ordered.filter(item => allowed(user, item))]
+  if (!isWorkspaceUser(user)) return [ITEM.farmingWorkspace, ...ordered.filter(item => allowed(user, item))]
   const work = workMenus(user)
   const entries = hasWorkSidebar(user) ? work : [
     ...work.filter(item => item.id === 'farming'),
@@ -119,6 +119,7 @@ function allNavigationItems(user, menuRole, sample = false) {
     { id: 'camera', label: '카메라 관리', icon: Video, expanded: true, children: cameraLinks },
     ITEM.settings,
   ] : entries
+  if (user.source === 'preview') return grouped.filter(item => item !== ITEM.settings)
   if (demoEnabled && sample) return grouped.filter(item => !item.tab).map(item => item.id === 'farming'
     ? { ...ITEM.farmingWorkspace, label: '샘플 시연', expanded: true } : item)
   return grouped

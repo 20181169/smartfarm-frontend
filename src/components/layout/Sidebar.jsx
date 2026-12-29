@@ -1,3 +1,4 @@
+import { isWorkspaceUser } from '../../lib/permissions.js'
 import { demoEnabled } from '../../lib/demoMode'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -20,7 +21,7 @@ function MenuLink({ item, nav }) {
   if (tab) {
     const next = new URLSearchParams({ tab })
     if (sample) next.set('mode', 'sample')
-    if (sample || user?.source !== 'api') {
+    if (sample || !isWorkspaceUser(user)) {
       for (const key of ['phase', 'category']) {
         if (params.has(key)) next.set(key, params.get(key))
       }
@@ -53,7 +54,7 @@ function MenuGroup({ item, nav, current }) {
       <button {...toggle} className="nav-link nav-group-toggle" aria-label={item.label + ' 하위 메뉴'}>{chevron}</button>
     </div> : <button {...toggle} className="nav-link nav-section-toggle">{label}{chevron}</button>}
     <ul id={id} className="nav-children" hidden={!expanded}>
-      {item.children.filter(child => !child.permission || user?.source !== 'api' || sample || hasPermission(child.permission))
+      {item.children.filter(child => !child.permission || !isWorkspaceUser(user) || sample || hasPermission(child.permission))
         .map(child => <MenuLink key={child.tab || child.to} item={child} nav={nav} />)}
     </ul>
   </li>
@@ -64,7 +65,7 @@ export default function Sidebar({ open, onClose, area }) {
   const { pathname, search } = useLocation()
   const path = pathname.replace(/\/$/, '') || '/'
   const params = new URLSearchParams(path === workspace ? search : '')
-  const sample = demoEnabled && params.get('mode') === 'sample'
+  const sample = demoEnabled && user?.source !== 'preview' && params.get('mode') === 'sample'
   const items = navigationItems(user, menuRole, sample, area)
   const tab = params.get('tab') || (params.has('plan') ? 'plan' : 'intro')
   const farming = items.find(item => item.to === workspace)

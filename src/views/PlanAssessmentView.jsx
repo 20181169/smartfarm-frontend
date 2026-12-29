@@ -1,4 +1,4 @@
-import { usesActivityReview } from '../lib/permissions'
+import { isWorkspaceUser, usesActivityReview } from '../lib/permissions'
 import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
@@ -273,7 +273,7 @@ export default function PlanAssessmentView() {
   const [params, setParams] = useSearchParams()
   return <div className="view stack plan-assessment">
     <div><div className="view-title"><ClipboardCheck size={20} /> 영농계획 이행 평가</div><div className="view-sub">{usesActivityReview(user) ? '계획별 활동·증빙과 평가 이력을 조회합니다.' : '계획별 활동·증빙을 확인하고 평가 결과와 이력을 관리합니다.'}</div></div>
-    {user?.source === 'api'
+    {isWorkspaceUser(user)
       ? <AssessmentWorkspace key={`${user.email}:${params.get('plant') || ''}`} initialPlantId={params.get('plant') || plantId} requestedPlanId={params.get('plan')} onSelect={(plant, plan) => setParams({ plant, plan }, { replace: true })} canAssess={hasPermission('farming_assessment:update')} />
       : <div className="card" role="status">실제 계정으로 로그인하면 담당 발전소의 계획과 평가 이력을 확인할 수 있습니다.</div>}
   </div>

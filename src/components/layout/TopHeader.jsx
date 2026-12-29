@@ -1,3 +1,4 @@
+import { isWorkspaceUser } from '../../lib/permissions.js'
 import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Menu, Clock, LogOut, LogIn, Radio } from 'lucide-react'
@@ -12,7 +13,7 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
     plant, plantId, plantList, selectPlant, canSwitchPlant, user, logout, connected, isLive, liveState,
   } = useApp()
   // 현재 선택 발전소가 목록에 없으면(데모↔백엔드 전환 직후) 앞에 붙여 셀렉터 값 불일치 방지.
-  const options = user?.source === 'api' || !plant ? plantList : plantList.some((p) => p.id === plantId) ? plantList : [plant, ...plantList]
+  const options = isWorkspaceUser(user) || !plant ? plantList : plantList.some((p) => p.id === plantId) ? plantList : [plant, ...plantList]
   const [stamp, setStamp] = useState(nowStamp())
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
 
       <div className="header-actions">
         {/* '실시간'은 선택 발전소의 계측 데이터가 들어올 때만. 백엔드 연결만 됐으면 '계측 없음' */}
-        {connected && (isLive ? (
+        {user?.source !== 'preview' && connected && (isLive ? (
           <span className="badge badge-active" title="선택 발전소 계측 데이터 수신 중">
             <Radio size={13} /> 실시간
           </span>
@@ -72,7 +73,11 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
           <Clock /> {stamp}
         </span>
 
-        {user ? (
+        {user?.source === 'preview' ? (
+          <button className="btn-ghost" onClick={() => { logout(); navigate('/', { replace: true }) }}>
+            <LogOut /> 샘플 종료
+          </button>
+        ) : user ? (
           <>
             <span className="pill hide-sm" title={user.roleCode || ''}>
               {user.roleName || (user.role === '발전사업자' ? '사업자' : '관리자')} · {user.name}

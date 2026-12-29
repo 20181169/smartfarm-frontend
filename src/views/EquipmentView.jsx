@@ -2,7 +2,7 @@ import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
 import { ScrollText, Server, Wifi } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiGetDevices, getToken } from '../lib/api'
+import { apiGetDevices, hasDataSession } from '../lib/api'
 import { INV_STATE_BADGE } from '../lib/liveStatus'
 import InverterLogModal from '../components/modals/InverterLogModal'
 import MpptLogModal from '../components/modals/MpptLogModal'
@@ -24,12 +24,13 @@ const DEVICE_STATUS_BADGE = {
 
 // 백엔드 장비 인벤토리 (선택 발전소가 백엔드 발전소일 때만 표시)
 function DeviceInventory({ plantId }) {
+  const { user } = useApp()
   const [state, setState] = useState('idle') // idle | loading | ok | error | forbidden
   const [devices, setDevices] = useState([])
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    if (!getToken()) {
+    if (!hasDataSession()) {
       setState('idle')
       return
     }
@@ -66,7 +67,7 @@ function DeviceInventory({ plantId }) {
       <div className="card-header">
         <span className="card-title"><Server /> 장비 인벤토리 (백엔드)</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {state === 'ok' && <span className="badge badge-active"><Wifi size={13} /> 백엔드 연결됨</span>}
+          {state === 'ok' && <span className="badge badge-active"><Wifi size={13} /> {user?.source === 'preview' ? '샘플 장비' : '백엔드 연결됨'}</span>}
         </div>
       </div>
 

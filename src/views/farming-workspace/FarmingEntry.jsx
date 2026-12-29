@@ -1,3 +1,4 @@
+import { isWorkspaceUser } from '../../lib/permissions.js'
 import { demoEnabled } from '../../lib/demoMode'
 import { useEffect } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
@@ -18,7 +19,7 @@ export default function FarmingEntry({ camera = false, children }) {
   const { user, plant, backendPlants, plantId, selectPlant, restoringSession, refreshBackend } = useApp()
   const [params, setParams] = useSearchParams()
   const requested = params.get('plant')
-  const live = user?.source === 'api' && (camera || !demoEnabled || params.get('mode') !== 'sample')
+  const live = isWorkspaceUser(user) && (user.source === 'preview' || camera || !demoEnabled || params.get('mode') !== 'sample')
   const permitted = backendPlants.some(p => p.id === requested)
   useEffect(() => {
     if (live && requested && requested !== plantId && permitted) selectPlant(requested)

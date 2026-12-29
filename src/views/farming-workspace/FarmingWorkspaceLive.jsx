@@ -103,7 +103,7 @@ function LiveWorkspace() {
       {tab === 'gallery' && <WorkspaceGallery workspace={shared} />}
       {tab === 'records' && <WorkspaceRecords workspace={shared} />}
       {tab === 'reports' && <WorkspaceReports workspace={shared} />}
-      {tab === 'issues' && <WorkspaceIssues workspace={shared} />}
+      {user.source !== 'preview' && tab === 'issues' && <WorkspaceIssues workspace={shared} />}
     </>)}
   </div></div>
 }

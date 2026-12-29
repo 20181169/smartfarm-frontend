@@ -124,7 +124,8 @@ function sensorBadge(weather) {
 }
 
 function WeatherStrip({ plant, weather }) {
-  const badge = sensorBadge(weather)
+  const { user } = useApp()
+  const badge = user?.source === 'preview' ? { cls: 'badge-sync', text: '모의 센서 계측값' } : sensorBadge(weather)
   return (
     <div className="weather-strip">
       <div className="weather-strip-top">
@@ -237,6 +238,7 @@ export default function DashboardView() {
   const kg = co2Kg(plant)
   const gen = plant.todayGenKwh // 실연동에서 계산 불가면 null(오늘 내내 통신 두절 등)
   const asset = assetRevenue(plant)
+  const preview = user?.source === 'preview'
   const status = isLive ? liveStatus(plant, weather) : null
   const statusBadge = status && (status.level === 'ok' ? 'badge-active' : 'badge-warning')
   const hhmm = (iso) => new Date(iso).toTimeString().slice(0, 5)
@@ -255,7 +257,7 @@ export default function DashboardView() {
     const e = (market.error || '').split(' / ').find((x) => x.startsWith(`${k}:`))
     return e ? ` · 최신 조회 실패로 저장된 값 표시(${e})` : ''
   }
-  const priceSource = priceLoading ? '시세 불러오는 중'
+  const priceSource = preview ? '예시 단가' : priceLoading ? '시세 불러오는 중'
     : !demoEnabled && price.weight == null ? '계약 가중치 미제공'
     : kpxSmp && kpxRec ? 'KPX 시세' : kpxSmp || kpxRec ? 'KPX 시세·데모 단가' : '데모 단가'
 
@@ -280,7 +282,7 @@ export default function DashboardView() {
 
   const kpis = [
     {
-      label: '실시간 현재 출력', icon: Zap, tint: 'var(--sage)', bg: 'var(--sage-soft)',
+      label: preview ? '현재 출력' : '실시간 현재 출력', icon: Zap, tint: 'var(--sage)', bg: 'var(--sage-soft)',
       value: plant.currentPowerKw == null ? '-' : plant.currentPowerKw.toFixed(1),
       unit: plant.currentPowerKw == null ? '' : 'kW', color: 'var(--sage-strong)',
       meterLabel: '발전 효율', meterVal: eff === '-' ? '-' : `${eff}%`,
@@ -326,7 +328,7 @@ export default function DashboardView() {
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {titleOf(plant.name)}
           {overviewLink}
-          {isLive && (plant._stale
+          {isLive && !preview && (plant._stale
             ? <span className="badge badge-warning" style={{ fontSize: 11 }}>🛰️ 백엔드 연결됨 · 수신 지연</span>
             : <span className="badge badge-active" style={{ fontSize: 11 }}>🛰️ 백엔드 실시간</span>)}
           {isLive && liveState === 'error' && (
@@ -334,7 +336,7 @@ export default function DashboardView() {
           )}
         </div>
         <div className="view-sub">
-          {isLive
+          {preview ? '인버터·환경센서 예시 계측값' : isLive
             ? plant._stale
               ? `백엔드 연동됨 · 계측 데이터 수신 지연 (마지막 수신: ${plant._lastUpdatedAt ? new Date(plant._lastUpdatedAt).toLocaleString('ko-KR') : '확인 불가'})${demoEnabled ? ' · 시세/이력/작물은 데모' : ''}`
               : `인버터·환경센서 실시간 텔레메트리 (백엔드 연동)${
@@ -369,7 +371,7 @@ export default function DashboardView() {
       {status ? (
         <div className="ai-banner">
           <div>
-            <span className="ai-banner-tag"><Activity /> 실측 기반 상태 진단</span>
+            <span className="ai-banner-tag"><Activity /> {preview ? '예시 상태 진단' : '실측 기반 상태 진단'}</span>
             <span className={`badge ${statusBadge}`} style={{ marginLeft: 8 }}>{status.badge}</span>
             <div className="ai-subject">{status.subject}</div>
             <div className="ai-desc">{status.desc}</div>
@@ -412,7 +414,7 @@ export default function DashboardView() {
         </div>
         {isLive && price.weight != null && (
           <div className="text-muted" style={{ fontSize: 11.5, marginTop: 10 }}>
-            금일 수익은 실측 발전량 × 위 단가({priceSource === 'KPX 시세'
+            금일 수익은 {preview ? '예시' : '실측'} 발전량 × 위 단가({priceSource === 'KPX 시세'
               ? `KPX 시세: SMP ${ymdLabel(market.smp.date)} 육지 평균 · REC ${ymdLabel(market.rec.date)} 종가`
               : priceSource})로 계산합니다.
             금월·금년·누적은 발전 이력 API 연동 전이라 표시하지 않습니다.
@@ -529,7 +531,7 @@ export default function DashboardView() {
             <span className="card-title"><Coins /> 예상 발전 금액 (RPS)</span>
             {isLive && (
               <span className={`badge ${priceSource === 'KPX 시세' ? 'badge-sync' : 'badge-neutral'}`} style={{ fontSize: 10.5 }}>
-                {price.weight != null && '금일 실측 × '}{priceSource}
+                {price.weight != null && (preview ? '금일 예시 × ' : '금일 실측 × ')}{priceSource}
               </span>
             )}
           </div>
