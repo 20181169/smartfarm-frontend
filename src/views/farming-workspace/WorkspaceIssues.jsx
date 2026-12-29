@@ -14,7 +14,7 @@ export default function WorkspaceIssues({ workspace: w }) {
   const evidenceId = w.params.get('issueEvidence')
   const writing = canWrite && (w.view === 'note' || !!evidenceId)
   const close = () => { setTitle(''); setDetail(''); w.go('issues') }
-  return <section className="fw-panel"><h2>현장 확인</h2><p>사진과 수행 기록을 확인하며 현장 특이 사항을 남깁니다.</p><div className="fw-local-note"><span className="fw-tag">개인 메모</span><span>현장 확인 요청·조치를 계정 간 공유하는 기능은 아직 연결되지 않았습니다. 아래 메모는 현재 계정과 발전소 기준으로 이 브라우저에만 저장됩니다.</span></div>
+  return <section className="fw-panel"><h2>현장 메모</h2><p>사진과 수행 기록을 확인하며 현장 특이 사항을 남깁니다.</p><div className="fw-local-note"><span className="fw-tag">개인 메모</span><span>현재 계정과 발전소별로 이 브라우저에만 저장됩니다. 다른 사용자에게는 보이지 않습니다.</span></div>
     {canWrite && <button className={button(!writing)} onClick={writing ? close : () => w.navigate({ view: 'note' })}>{writing ? '메모 목록으로' : '개인 메모 작성'}</button>}
     {writing && evidenceId && w.hasPermission('vision:read') && <EvidencePhoto id={evidenceId} />}
     {writing && <form className="fw-form" onSubmit={e => {

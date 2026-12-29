@@ -1,0 +1,100 @@
+.fw-archive {
+  --archive-grid: minmax(215px, 1.35fr) minmax(216px, 1fr) minmax(105px, .6fr) minmax(109px, .56fr) minmax(165px, .95fr) 258px;
+  font-variant-numeric: tabular-nums;
+}
+.fw-archive .fw-panel-head { flex-wrap: wrap; gap: 16px; margin-bottom: 26px; }
+.fw-archive .fw-panel-head p { font-size: 16px; color: var(--text-2); }
+.fw-archive .report-archive-tools button { min-height: 44px; }
+.fw-archive-file > div { min-width: 0; }
+.fw-archive-file small { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.fw-archive .fw-report-decision { white-space: normal; word-break: keep-all; }
+.fw-archive-columns, .fw-archive-row {
+  display: grid; grid-template-columns: var(--archive-grid); align-items: center;
+  gap: 16px; padding: 14px 20px; overflow-wrap: anywhere;
+}
+.fw-archive-columns { border-radius: 9px; background: #f0f5f6; font-size: 15px; font-weight: 650; color: #3d5563; }
+.fw-archive-columns > :last-child { text-align: center; }
+.fw-archive-row { min-height: 106px; border-bottom: 1px solid var(--border); }
+.fw-archive-row:hover { background: #f8fbfa; }
+.fw-archive-file { display: flex; gap: 13px; align-items: center; min-width: 0; }
+.fw-archive-icon {
+  display: inline-grid; place-items: center; width: 44px; height: 48px; flex: none;
+  border-radius: 10px; background: #eaf5ef; color: #1f6c53;
+}
+.fw-archive .fw-archive-file h3 { min-width: 0; margin: 0; font-size: 18px; }
+.fw-archive .fw-report-title { min-height: 44px; word-break: keep-all; line-height: 1.45; }
+.fw-archive .fw-report-title:hover { color: #16654b; }
+.fw-archive-period, .fw-archive-issued, .fw-archive-reviewer { color: #304756; font-size: 16px; line-height: 1.55; }
+.fw-archive-row small { display: block; font-size: 14px; color: #526977; }
+.fw-archive-actions { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.fw-archive-actions .fw-button, .fw-archive-actions .icon-btn {
+  min-height: 46px; padding: 10px 14px; font-size: 16px; font-weight: 600; white-space: nowrap;
+}
+.fw-archive-actions .icon-btn { color: #334e5e; border-color: #c8d6de; border-radius: 8px; }
+.fw-archive-actions .icon-btn svg { height: 18px; width: 18px; }
+.fw-archive-actions .report-error { max-width: 135px; font-size: 14px; color: #982e21; }
+.fw-archive-rows:has(+ .list-pager) { min-height: 530px; }
+.fw-archive-rows + .list-pager { border: 0; margin-top: 0; padding-top: 20px; }
+.fw-cell-label { display: none; }
+.fw-archive-empty { display: grid; justify-items: center; gap: 12px; margin: 12px 0 0; padding: 52px 16px; background: #f7fafb; border-radius: 10px; color: #4b6270; }
+.fw-archive-empty p { margin: 0; }
+
+@container (max-width: 1220px) {
+  .fw-archive-row, .fw-archive-columns {
+    grid-template-columns: minmax(155px, 1fr) 126px 104px 108px minmax(104px, .85fr) 243px;
+    padding-inline: 12px; column-gap: 12px;
+  }
+  .fw-archive-icon { display: none; }
+  .fw-archive-actions .fw-button, .fw-archive-actions .icon-btn { padding-inline: 10px; }
+  .fw-archive-period > :last-child { word-break: keep-all; }
+}
+@container (min-width: 895px) and (max-width: 980px) {
+  .fw-archive-row, .fw-archive-columns {
+    grid-template-columns: minmax(165px, 1fr) 110px 97px 105px minmax(120px, .8fr) 239px;
+    padding-inline: 8px; column-gap: 8px;
+  }
+  .fw-archive-status .fw-report-decision { padding-inline: 8px; }
+  .fw-archive-reviewer { word-break: keep-all; }
+  .fw-archive-actions { gap: 6px; }
+}
+@container (max-width: 894px) {
+  .fw-archive-columns { display: none; }
+  .fw-archive-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "file status" "period actions" "issued actions" "reviewer actions";
+    gap: 6px 16px; padding: 20px 0; border-block: 1px solid var(--border);
+  }
+  .fw-archive-row + .fw-archive-row { border-top: none; }
+  .fw-archive-file { grid-area: file; }
+  .fw-archive-status { grid-area: status; justify-self: end; }
+  .fw-archive-actions { grid-area: actions; }
+  .fw-archive-period { grid-area: period; }
+  .fw-archive-issued { grid-area: issued; }
+  .fw-archive-reviewer { grid-area: reviewer; }
+  .fw-archive-period, .fw-archive-issued, .fw-archive-reviewer { display: grid; grid-template-columns: 74px auto; gap: 6px; }
+  .fw-archive-row small { display: inline-block; margin-left: 8px; }
+  .fw-archive-reviewer small { white-space: nowrap; }
+  .fw-cell-label { display: inline; font-size: 15px; font-weight: 600; color: #526977; }
+  .fw-archive-rows:has(+ .list-pager) { min-height: 0; }
+}
+@container (max-width: 620px) {
+  .fw-archive .fw-panel-head { margin-bottom: 18px; }
+  .fw-archive-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .fw-archive-filters button { padding-inline: 8px; gap: 6px; }
+  .fw-archive-row {
+    grid-template-areas: "file status" "period period" "issued issued" "reviewer reviewer" "actions actions";
+    column-gap: 8px;
+  }
+  .fw-archive-actions { margin-top: 10px; justify-content: start; }
+  .fw-archive-actions > * { flex: 1 1 auto; }
+  .fw-archive-actions .icon-btn { width: 100%; justify-content: center; }
+  .fw-archive-row small { margin: 0; display: block; }
+  .fw-archive-issued small { margin-left: 8px; display: inline-block; }
+  .fw-archive-status .fw-report-decision { padding: 6px 8px; font-size: 14px; }
+}
+@container (max-width: 320px) {
+  .fw-archive-actions { flex-wrap: wrap; }
+  .fw-archive-period, .fw-archive-issued, .fw-archive-reviewer { grid-template-columns: 62px auto; font-size: 15px; }
+  .fw-cell-label { font-size: 14px; }
+  .fw-archive-filters button { font-size: 15px; }
+}

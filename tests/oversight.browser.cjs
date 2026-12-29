@@ -183,15 +183,15 @@ async function run() {
         assert.equal(await page.getByRole('button', { name: '최종 승인', exact: true }).count(), 0)
       }
       await page.goto(base + '/#/my-compliance?plant=b&activity=e-b&review=1')
-      await page.getByRole('region', { name: '영농활동 상세' }).waitFor()
+      await page.getByRole('region', { name: '운영 수행 기록 상세' }).waitFor()
       if (role === 'INSPECTOR') {
         await page.getByText('첨부 사진이 없어 이행 확인을 할 수 없습니다.').waitFor()
-        assert.equal(await page.getByLabel('활동 검토 결과').locator('option[value="confirmed"]').count(), 0)
-        await page.getByLabel('활동 검토 결과').selectOption('cancelled')
-        await page.getByLabel('활동 검토 의견').fill('   ')
-        assert.ok(await page.getByRole('button', { name: '활동 검토 저장' }).isDisabled())
+        assert.equal(await page.getByLabel('수행 기록 검토 결과').locator('option[value="confirmed"]').count(), 0)
+        await page.getByLabel('수행 기록 검토 결과').selectOption('cancelled')
+        await page.getByLabel('수행 기록 검토 의견').fill('   ')
+        assert.ok(await page.getByRole('button', { name: '수행 기록 검토 저장' }).isDisabled())
       } else {
-        assert.equal(await page.getByLabel('활동 검토 결과', { exact: true }).count(), 0)
+        assert.equal(await page.getByLabel('수행 기록 검토 결과', { exact: true }).count(), 0)
       }
       await page.goto(base + '/#/')
       await page.getByText('실시간 현재 출력', { exact: true }).waitFor()

@@ -1,6 +1,6 @@
 import { demoEnabled } from '../lib/demoMode'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Zap, Sun, Coins, Leaf, Activity, Cpu, Sprout,
   BrainCircuit, TrendingUp, Info, PlugZap,
@@ -185,13 +185,14 @@ const NO_DATA_MSG = {
 }
 
 // 백엔드 발전소인데 계측 데이터가 없으면(장비 미연동 등) 데모 수치 대신 빈 상태를 보여준다.
-function NoDataDashboard({ plant, weather, liveState }) {
+function NoDataDashboard({ plant, weather, liveState, overviewLink }) {
   const navigate = useNavigate()
   return (
     <div className="view stack">
       <div>
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {titleOf(plant.name)}
+          {overviewLink}
           {liveState !== 'loading' && <span className="badge badge-neutral" style={{ fontSize: 11 }}>계측 데이터 없음</span>}
         </div>
         <div className="view-sub">{NO_DATA_MSG[liveState] || '연동된 인버터·환경센서 계측 데이터가 없습니다.'}</div>
@@ -222,11 +223,13 @@ function NoDataDashboard({ plant, weather, liveState }) {
 }
 
 export default function DashboardView() {
-  const { plant, weather, isLive, liveState, market } = useApp()
+  const { plant, weather, isLive, liveState, market, user, hasPermission } = useApp()
   const navigate = useNavigate()
 
+  const overviewLink = user?.roleCode === 'PLANT_OPERATOR' && hasPermission('plant:read') && <Link className="icon-btn" to="/overview">발전소 현황 보기</Link>
+  if (!plant) return <p>접근 가능한 발전소가 없습니다.</p>
   if (plant._backend && !isLive) {
-    return <NoDataDashboard plant={plant} weather={weather} liveState={liveState} />
+    return <NoDataDashboard plant={plant} weather={weather} liveState={liveState} overviewLink={overviewLink} />
   }
 
   const eff = efficiency(plant) // 현재출력을 모르면 '-'
@@ -322,6 +325,7 @@ export default function DashboardView() {
       <div>
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {titleOf(plant.name)}
+          {overviewLink}
           {isLive && (plant._stale
             ? <span className="badge badge-warning" style={{ fontSize: 11 }}>🛰️ 백엔드 연결됨 · 수신 지연</span>
             : <span className="badge badge-active" style={{ fontSize: 11 }}>🛰️ 백엔드 실시간</span>)}

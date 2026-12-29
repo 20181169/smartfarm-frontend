@@ -1,3 +1,4 @@
+import AssessmentQueue from '../components/AssessmentQueue'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { ShieldCheck, MapPin, ListChecks, ClipboardCheck, Lock, Database } from 'lucide-react'
 import { useApp } from '../context/useApp'
@@ -38,7 +39,7 @@ function StatTile({ label, value, color, active, clickable, onClick }) {
 }
 
 export default function OversightView() {
-  const { connected, hasPermission, canViewDemo, backendPlants } = useApp()
+  const { connected, hasPermission, canViewDemo, backendPlants, plant, plantId } = useApp()
   const mapRef = useRef(null)
   const mapObj = useRef(null)
   const groupRef = useRef(null)
@@ -156,6 +157,8 @@ export default function OversightView() {
         </div>
       </div>
 
+      {isBackend && plant?._backend && hasPermission('farming_plan:read') && hasPermission('farming_assessment:read') && hasPermission('report:read') &&
+        <AssessmentQueue key={plantId} plantId={plantId} plantName={plant.name} />}
       {isBackend ? <OversightPlants /> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
           {DEMO_KPIS.map((k) => {

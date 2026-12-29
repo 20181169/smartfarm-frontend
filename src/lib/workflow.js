@@ -35,6 +35,12 @@ function serverDate(value) {
   return new Date(naiveTimestamp ? value + 'Z' : value)
 }
 
+const clockFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' })
+export function workflowClock(value) {
+  const date = serverDate(value)
+  return value && !Number.isNaN(date.getTime()) ? clockFormat.format(date) : ''
+}
+
 export function workflowDate(value = new Date()) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const date = serverDate(value)

@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { apiCameraDevices, apiCameraPolicies, apiCameraPolicy, apiCreateCameraPolicy, apiFarmingPlans, apiUpdateCameraPolicy } from '../lib/api'
 import { capturePolicyPayload, newCapturePolicy } from '../lib/camera'
 import { ACTIVITY_TYPES, activityTypeLabel, workflowPath } from '../lib/workflow'
-import { CameraNav, CameraScope, RuntimeStatus, useCameraScope } from '../components/CameraWorkflow'
-import { PlanSummary } from '../components/FarmingWorkflow'
+import { CameraScope, RuntimeStatus, useCameraScope } from '../components/CameraWorkflow'
+import { PlanSummary } from '../components/CameraWorkflow'
 import { MutationStatus, QueryStatus, useWorkflowMutation, useWorkflowQuery } from '../components/WorkflowUI'
 
 export function CapturePolicyForm({ policy, scope, devices, plans, onSaved, embedded = false, onOpenCamera }) {
@@ -105,8 +105,8 @@ export default function CapturePoliciesView() {
   const visible = list.data?.filter(p => p.plant_id === plantId && (!onlyEnabled || p.enabled))
   return <div className="view stack">
     <header><h1 className="view-title">자동 촬영 정책</h1><p className="view-sub">정기 촬영과 객체 감지에 따른 증빙 촬영을 설정합니다.</p></header>
-    <CameraScope scope={scope} /><CameraNav current="/capture-policies" plantId={plantId} planId={params.get('plan')} />
-    <p className="workflow-next">서버가 촬영·분석한 최종 증빙은 AI 증빙 화면에서 확인합니다. 담당자는 사진을 확정하고 수행 기록에 첨부해 제출합니다. 검수자는 수행 내용과 첨부 사진을 함께 확인합니다.</p>
+    <CameraScope scope={scope} />
+    <p className="workflow-next">촬영 결과는 사진 보관함에서 확인합니다. 계획에 맞는 후보·확정 사진은 수행 기록에 첨부할 수 있습니다.</p>
     {selectedPlan && <PlanSummary plan={selectedPlan} />}
     {plantId && <><QueryStatus state={devices} /><QueryStatus state={plans} />
       {invalidPlan && <div className="workflow-warning" role="alert">연결할 계획을 찾을 수 없거나 취소된 계획입니다. 계획 화면에서 다시 선택해 주세요. <button className="icon-btn" onClick={() => setParams({ plant: plantId, ...(create ? { create: '1' } : {}) })}>계획 연결 해제</button></div>}

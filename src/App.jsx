@@ -12,7 +12,7 @@ import Layout from './components/layout/Layout'
 import RequirePermission from './components/RequirePermission'
 import { ROUTE_PERMISSIONS } from './lib/permissions'
 
-import FarmingWorkspaceView from './views/FarmingWorkspaceView'
+import FarmingEntry, { WorkspaceRedirect } from './views/farming-workspace/FarmingEntry'
 import DashboardView from './views/DashboardView'
 import EquipmentView from './views/EquipmentView'
 import CalendarView from './views/CalendarView'
@@ -21,16 +21,12 @@ import OverviewView from './views/OverviewView'
 import OversightView from './views/OversightView'
 import SiteDetailView from './views/SiteDetailView'
 import RiskCenterView from './views/RiskCenterView'
-import CctvEvidenceView from './views/CctvEvidenceView'
 import CameraSettingsView from './views/CameraSettingsView'
 import CapturePoliciesView from './views/CapturePoliciesView'
-import ReportCenterView from './views/ReportCenterView'
-import FarmingActivitiesView from './views/FarmingActivitiesView'
 import ErrorsView from './views/ErrorsView'
 import SettingsView from './views/SettingsView'
 import ComparisonView from './views/ComparisonView'
 import InspectionView from './views/InspectionView'
-import PlanAssessmentView from './views/PlanAssessmentView'
 import FarmingReportPrintView from './views/FarmingReportPrintView'
 
 
@@ -59,7 +55,7 @@ export default function App() {
             </AppProvider>
           }
         >
-          <Route path="farming-workspace" element={<FarmingWorkspaceView />} />
+          <Route path="farming-workspace" element={<FarmingEntry />} />
 
           <Route
             index
@@ -78,7 +74,7 @@ export default function App() {
 
           <Route
             path="report"
-            element={demoEnabled ? <ReportView /> : <DemoBoundary title="정기 발전 · AI 수익 분석 보고서" />}
+            element={<ReportView />}
           />
 
           <Route
@@ -88,12 +84,12 @@ export default function App() {
 
           <Route
             path="my-compliance"
-            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/my-compliance']}><FarmingActivitiesView /></RequirePermission>}
+            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/my-compliance']}><WorkspaceRedirect tab="records" /></RequirePermission>}
           />
 
           <Route
             path="plan-assessment"
-            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/plan-assessment']}><PlanAssessmentView /></RequirePermission>}
+            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/plan-assessment']}><WorkspaceRedirect tab="assessment" /></RequirePermission>}
           />
 
           <Route
@@ -117,22 +113,22 @@ export default function App() {
 
           <Route
             path="cctv"
-            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/cctv']}><CctvEvidenceView /></RequirePermission>}
+            element={<RequirePermission permissions={ROUTE_PERMISSIONS['/cctv']}><FarmingEntry camera /></RequirePermission>}
           />
-          <Route path="camera-settings" element={<RequirePermission permissions={ROUTE_PERMISSIONS['/camera-settings']}><CameraSettingsView /></RequirePermission>} />
-          <Route path="capture-policies" element={<RequirePermission permissions={ROUTE_PERMISSIONS['/capture-policies']}><CapturePoliciesView /></RequirePermission>} />
+          <Route path="camera-settings" element={<RequirePermission permissions={ROUTE_PERMISSIONS['/camera-settings']}><FarmingEntry><CameraSettingsView /></FarmingEntry></RequirePermission>} />
+          <Route path="capture-policies" element={<RequirePermission permissions={ROUTE_PERMISSIONS['/capture-policies']}><FarmingEntry><CapturePoliciesView /></FarmingEntry></RequirePermission>} />
 
           <Route
             path="compliance-report"
             element={
-              <RequirePermission permissions={ROUTE_PERMISSIONS['/compliance-report']}><ReportCenterView /></RequirePermission>
+              <RequirePermission permissions={ROUTE_PERMISSIONS['/compliance-report']}><WorkspaceRedirect tab="reports" /></RequirePermission>
             }
           />
 
           <Route
             path="inspection"
             element={
-              <RequirePermission permissions={ROUTE_PERMISSIONS['/inspection']}>{demoEnabled ? <InspectionView /> : <DemoBoundary title="현장 점검 및 행정조치 관리" />}</RequirePermission>
+              <RequirePermission permissions={ROUTE_PERMISSIONS['/inspection']}>{demoEnabled ? <InspectionView /> : <WorkspaceRedirect tab="records" />}</RequirePermission>
             }
           />
 

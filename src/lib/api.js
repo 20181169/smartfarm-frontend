@@ -264,6 +264,9 @@ export const apiGenerateFarmingReport = (params) => request(`${REPORTS}/generate
 export const REPORT_ARCHIVE_PAGE_SIZE = 5
 export const apiReportArchiveItems = (plantId, signal) =>
   assessmentPages(REPORTS + '/archive', { plant_id: plantId }, signal, 'report_id')
+export const apiAssessmentStatus = (plantId, year, signal) => assessmentPages(REPORTS + '/assessment-status', {
+  plant_id: plantId, from_date: year + '-01-01', to_date: year + '-12-31',
+}, signal)
 export const apiAssessmentSummary = (plantId, from, to, signal) => {
   const query = new URLSearchParams({ plant_id: plantId, from_date: from, to_date: to })
   return request(`${REPORTS}/assessment-summary?${query}`, { signal })

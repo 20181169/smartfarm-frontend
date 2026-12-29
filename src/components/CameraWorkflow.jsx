@@ -1,32 +1,29 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/useApp'
-import { apiAssessmentPlants, apiCameraRuntime } from '../lib/api'
+import { apiCameraRuntime } from '../lib/api'
+import { farmingPath } from '../lib/farmingRoutes'
 import { workflowPath } from '../lib/workflow'
 import { QueryStatus, useWorkflowQuery } from './WorkflowUI'
 import './CameraWorkflow.css'
 
+export function PlanSummary({ plan }) {
+  if (!plan) return null
+  return <div className="workflow-plan-context">
+    <strong>{plan.title}</strong><span>{plan.planned_start_date} ~ {plan.planned_end_date}</span>
+    <Link className="fw-button" to={farmingPath('plan', { plan: plan.plan_id })}>계획 상세</Link>
+  </div>
+}
 export function useCameraScope() {
-  const { user, plantId: globalPlantId, hasPermission } = useApp()
+  const { user, plant, plantId, hasPermission } = useApp()
   const [params, setParams] = useSearchParams()
-  const plants = useWorkflowQuery(signal => hasPermission('plant:read') ? apiAssessmentPlants(signal) : Promise.reject(new Error('발전소 목록 조회 권한이 필요합니다.')), [user?.userId])
-  const requested = params.get('plant')
-  const items = plants.data || []
-  const plantId = requested ? items.find(p => p.plant_id === requested)?.plant_id || '' : items.find(p => p.plant_id === globalPlantId)?.plant_id || items[0]?.plant_id || ''
-  return { plants, plantId, invalidPlant: !!(requested && plants.data && !plantId), params, setParams, user, hasPermission }
+  return { plantId: plant?._backend && hasPermission('plant:read') ? plantId : '', params, setParams, user, hasPermission }
 }
 export function CameraScope({ scope }) {
-  return <section className="card camera-scope"><QueryStatus state={scope.plants} />
-    <label className="field">대상 발전소<select aria-label="카메라 관리 발전소" value={scope.plantId} onChange={e => scope.setParams({ plant: e.target.value })}>
-      <option value="">발전소 선택</option>{scope.plants.data?.map(p => <option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}
-    </select></label>
-    {scope.invalidPlant && <p role="alert">접근 가능한 발전소가 아닙니다. 발전소를 다시 선택해 주세요.</p>}
-    {scope.plants.data?.length === 0 && <p>접근 가능한 발전소가 없습니다.</p>}
+  const { refreshBackend } = useApp()
+  return scope.plantId ? null : <section className="card camera-scope">
+    <p role="status">선택 가능한 발전소를 확인해 주세요.</p>
+    <button className="fw-button" onClick={refreshBackend}>발전소 조회 재시도</button>
   </section>
-}
-export function CameraNav({ current, plantId, planId }) {
-  const { hasPermission } = useApp()
-  const links = [{ path: '/camera-settings', name: '카메라 설정', permission: 'camera_runtime:read' }, { path: '/capture-policies', name: '자동 촬영 정책', permission: 'camera_capture:read' }, { path: '/cctv', name: 'AI 증빙 · 검토', permission: 'vision:read' }]
-  return <nav className="camera-nav" aria-label="카메라 업무 메뉴">{links.filter(l => hasPermission(l.permission)).map(l => <Link key={l.path} className={`icon-btn ${current === l.path ? 'is-current' : ''}`} aria-current={current === l.path ? 'page' : undefined} to={workflowPath(l.path, { plantId, planId })}>{l.name}</Link>)}</nav>
 }
 export function cameraSettingsPath(plantId, cameraId, planId) {
   const path = workflowPath('/camera-settings', { plantId, planId })

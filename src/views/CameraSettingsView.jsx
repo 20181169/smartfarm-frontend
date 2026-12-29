@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { apiCameraDevices, apiCameraRuntime, apiCreateCameraDevice, apiSaveCameraRuntime } from '../lib/api'
 import { runtimePayload, DEVICE_STATES } from '../lib/camera'
 import { workflowPath } from '../lib/workflow'
-import { CameraNav, CameraScope, useCameraScope } from '../components/CameraWorkflow'
+import { CameraScope, useCameraScope } from '../components/CameraWorkflow'
 import { MutationStatus, QueryStatus, useWorkflowMutation, useWorkflowQuery } from '../components/WorkflowUI'
 
 export function CameraRegistration({ plantId, onCreated, open, setOpen }) {
@@ -102,7 +102,7 @@ export default function CameraSettingsView() {
   const selected = devices.data?.find(d => d.device_id === selectedId && d.plant_id === plantId)
   return <div className="view stack">
     <header><h1 className="view-title">카메라 설정</h1><p className="view-sub">카메라 장비를 등록하고 자동 촬영에 사용할 접속 정보를 설정합니다.</p></header>
-    <CameraScope scope={scope} /><CameraNav current="/camera-settings" plantId={plantId} planId={params.get('plan')} />
+    <CameraScope scope={scope} />
     {plantId && <>
       {!canReadDevices ? <p role="status">카메라 목록을 선택하려면 장비 조회 권한이 필요합니다.</p> : <>
         {hasPermission('device:create') && <CameraRegistration open={registering} setOpen={value => setRegisteringPlant(value ? plantId : '')} key={`${user.userId}:${plantId}`} plantId={plantId} onCreated={id => { devices.reload(); setParams({ plant: plantId, camera: id, ...(params.get('plan') ? { plan: params.get('plan') } : {}) }) }} />}

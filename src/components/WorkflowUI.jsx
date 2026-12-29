@@ -65,10 +65,9 @@ export function QueryStatus({ state }) {
 export function MutationStatus({ state }) {
   return <>{state.error && <p role="alert" className="workflow-error">{state.error}</p>}{state.notice && <p role="status">{state.notice}</p>}</>
 }
-export function ReviewHistory({ items, activity = false }) {
-  const label = status => activity && status === 'confirmed' ? '이행 확인' : workflowStates[status] || status
+export function ReviewHistory({ items }) {
   return <section aria-label="검토 이력"><h4>검토 이력</h4>{items.length ? <PagedList items={items} label="검토 이력">{pageItems => <ol className="workflow-history">{pageItems.map(r => <li key={r.review_id}>
-    <b>{label(r.previous_status)} → {label(r.new_status)}</b>
+    <b>{workflowStates[r.previous_status] || r.previous_status} → {r.previous_status === 'confirmed' && r.new_status === 'cancelled' ? '승인 취소' : workflowStates[r.new_status] || r.new_status}</b>
     <p>{r.comment || '의견 없음'}</p><small>{workflowTime(r.reviewed_at)}{r.reviewer_name && ` · 검토자 ${r.reviewer_name}`}</small>
   </li>)}</ol>}</PagedList> : <p>검토 이력이 없습니다.</p>}</section>
 }

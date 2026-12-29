@@ -1,6 +1,3 @@
-.camera-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-.camera-nav a { text-decoration: none; }
-.camera-nav .is-current { border-color: var(--sage); font-weight: 700; background: var(--bg-subtle); }
 .camera-scope label { display: grid; gap: 6px; max-width: 650px; }
 .camera-scope select { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); width: 100%; }
 .camera-layout { display: grid; grid-template-columns: minmax(240px, .8fr) minmax(0, 2fr); gap: 18px; align-items: start; }
@@ -24,4 +21,4 @@
 .camera-filter button { min-height: 38px; }
 .camera-panel :disabled { opacity: .65; }
 @media (max-width: 950px) { .camera-layout { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .camera-grid { grid-template-columns: 1fr; } .camera-nav a { flex: 1 1 40%; justify-content: center; } }
+@media (max-width: 600px) { .camera-grid { grid-template-columns: 1fr; } }

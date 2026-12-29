@@ -53,7 +53,7 @@ export default function ReportArchiveFilter({ filter, archive, onChange, multipl
   useEffect(() => {
     setSearch(filter.search)
     setStatus(filter.status)
-  }, [filter])
+  }, [filter.search, filter.status])
   const { data } = archive
   return <div className="report-archive-tools">
     <div className="archive-metrics" role="group" aria-label="보고서 상태별 요약">

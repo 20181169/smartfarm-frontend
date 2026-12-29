@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Menu, Clock, LogOut, LogIn, Radio } from 'lucide-react'
 import { useApp } from '../../context/useApp'
 import { nowStamp } from '../../lib/format'
+import WorkspaceSwitcher from './WorkspaceSwitcher'
 
-export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAuth }) {
+export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAuth, workspace, onWorkspaceChange, workspaceDisabled }) {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const {
     plant, plantId, plantList, selectPlant, canSwitchPlant, user, logout, connected, isLive, liveState,
   } = useApp()
@@ -29,7 +33,18 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
           className="plant-select" aria-label="발전소 선택"
           value={plantId}
           disabled={!canSwitchPlant}
-          onChange={(e) => selectPlant(e.target.value)}
+          onChange={e => {
+            const id = e.target.value
+            selectPlant(id)
+            if (pathname === '/farming-workspace') {
+              const old = new URLSearchParams(search)
+              const next = new URLSearchParams({ tab: old.get('tab') || 'intro' })
+              if (old.get('mode') === 'sample') next.set('mode', 'sample')
+              navigate({ pathname, search: next.toString() }, { replace: true })
+            } else if (['/cctv', '/camera-settings', '/capture-policies'].includes(pathname)) {
+              navigate({ pathname, search: '' }, { replace: true })
+            }
+          }}
           title={canSwitchPlant ? '발전소 선택' : '선택 가능한 발전소가 없거나 한 곳입니다'}
         >
           {options.map((p) => (
@@ -39,6 +54,8 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
           ))}
         </select>
       </div>
+
+      <WorkspaceSwitcher workspace={workspace} onChange={onWorkspaceChange} disabled={workspaceDisabled} />
 
       <div className="header-actions">
         {/* '실시간'은 선택 발전소의 계측 데이터가 들어올 때만. 백엔드 연결만 됐으면 '계측 없음' */}

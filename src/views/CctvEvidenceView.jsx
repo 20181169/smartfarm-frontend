@@ -3,15 +3,11 @@ import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { ScanLine, Upload, Play, Square, Download, Tractor, Users, Camera, Film } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiAssessmentPlants, apiVisionCameras, apiDetectTractor } from '../lib/api'
+import { apiVisionCameras, apiDetectTractor } from '../lib/api'
 import './CctvEvidenceView.css'
-import { canReviewVision, canRunVision } from '../lib/uiPolicy'
-import VisionHistory from './VisionHistory'
-import { useSearchParams } from 'react-router-dom'
-import FarmingWorkflow, { PlanSummary } from '../components/FarmingWorkflow'
-import { useWorkflowQuery, QueryStatus } from '../components/WorkflowUI'
-import { apiFarmingPlan } from '../lib/api'
-import { CameraNav } from '../components/CameraWorkflow'
+import { canRunVision } from '../lib/uiPolicy'
+import { Link, useSearchParams } from 'react-router-dom'
+import { farmingPath } from '../lib/farmingRoutes'
 
 // 테스트용 샘플 영상(public/samples) — Pexels 무료 영상 8349494(트랙터 건초 작업)를 1280x720·15fps VP8 로 줄인 것
 const SAMPLE = demoEnabled ? {
@@ -62,14 +58,9 @@ function seekVideo(video, time) {
 }
 
 export default function CctvEvidenceView() {
-  const { user, hasPermission } = useApp()
-  const [params, setParams] = useSearchParams()
-  const requestedPlantId = params.get('plant')
-  const analyzing = params.get('view') === 'analyze' && !params.has('evidence')
-  const requestedPlanId = params.get('plan')
+  const { user, plantId } = useApp()
+  const [params] = useSearchParams()
   const canRun = canRunVision(user)
-  const [plants, setPlants] = useState([])
-  const [plantId, setPlantId] = useState('')
   const [cameras, setCameras] = useState([])
   const [cameraId, setCameraId] = useState('')
   const [mode, setMode] = useState('file')
@@ -98,22 +89,11 @@ export default function CctvEvidenceView() {
     pending.current = false; setBusy(false)
   }
 
-  useEffect(() => {
-    let alive = true
-    stop(); setPlants([]); setPlantId(''); setLatestResult(null); setSelectedResult(null); setHistory([])
-    if (authenticated) apiAssessmentPlants().then(items => {
-      if (alive) { setPlants(items); setPlantId(items.some(p => p.plant_id === requestedPlantId) ? requestedPlantId : items[0]?.plant_id || '') }
-    }).catch(e => { if (alive) setError(e.message) })
-    return () => { alive = false; controller.current?.abort(); sequence.current += 1 }
-  }, [authenticated, user?.email, requestedPlantId])
-
-  const plan = useWorkflowQuery(async signal => {
-    if (!plantId || !requestedPlanId || !hasPermission('farming_plan:read')) return null
-    const data = await apiFarmingPlan(requestedPlanId, signal)
-    if (data.plant_id !== plantId) throw new Error('선택한 발전소의 계획이 아닙니다. 계획을 다시 선택해 주세요.')
-    return data
-  }, [plantId, requestedPlanId])
-
+  useEffect(() => () => {
+    runningRef.current = false
+    sequence.current += 1
+    controller.current?.abort()
+  }, [])
   useEffect(() => {
     const abort = new AbortController()
     setCameras([]); setCameraId(''); setCameraError('')
@@ -224,29 +204,12 @@ export default function CctvEvidenceView() {
 
   return <div className="view stack tractor-view">
     <header className="tractor-header">
-      <div><div className="view-title"><Tractor size={22} /> CCTV 트랙터·사람 인식 <span className="badge badge-neutral">AI 탐지 후보</span></div>
-        <p className="view-sub">{canRun ? '동영상으로 탐지를 시작하고, 분석한 프레임에서 트랙터와 사람을 확인하세요.' : '발전소별로 저장된 분석 결과와 증빙을 확인하세요.'}</p></div>
-      <select aria-label="분석 발전소" className="plant-select" value={plantId} disabled={busy || running} onChange={e => resetSource(() => { setPlantId(e.target.value); setParams({ plant: e.target.value }, { replace: true }) })}>
-        <option value="">발전소 선택</option>{plants.map(p => <option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}
-      </select>
+      <div><div className="view-title"><Tractor size={22} /> CCTV · AI 분석</div>
+        <p className="view-sub">영상이나 사진에서 트랙터와 사람을 찾습니다. 저장된 결과는 사진 보관함에서 확인하세요.</p></div>
+      <Link className="fw-button" to={farmingPath('gallery', { plan: params.get('plan') })}>사진 보관함</Link>
     </header>
-    <FarmingWorkflow current="evidence" context={{ plantId, planId: plan.data?.plan_id }} />
-    <CameraNav current="/cctv" plantId={plantId} planId={plan.data?.plan_id} />
-    {requestedPlanId && <><QueryStatus state={plan} /><PlanSummary plan={plan.data} /></>}
-    <p className="workflow-next">담당자가 사진을 확정하고 수행 기록에 첨부해 제출합니다. 검수자는 수행 내용과 첨부 사진을 함께 검토합니다.</p>
-    {!authenticated && <div className="tractor-notice">실제 계정으로 로그인하면 접근 가능한 발전소의 영상을 분석할 수 있습니다.</div>}
-    {canRun && authenticated && <button className="icon-btn" disabled={running || busy} onClick={() => {
-      if (analyzing) video.current?.pause()
-      setReady(false)
-      setParams(previous => {
-        const next = new URLSearchParams(previous)
-        next.delete('evidence')
-        if (analyzing) next.delete('view')
-        else next.set('view', 'analyze')
-        return next
-      })
-    }}>{analyzing ? '저장된 분석 이력으로' : '새 영상·사진 분석'}</button>}
-    {canRun && analyzing ? <><div className="tractor-layout">
+    <p className="workflow-next">작업 계획에 맞는 AI 후보 사진과 확정 사진을 수행 기록에 첨부할 수 있습니다.</p>
+    <div className="tractor-layout">
       <section className="card tractor-source">
         <div className="tractor-tabs" role="group" aria-label="영상 소스">
           <button className={mode === 'file' ? 'selected' : ''} onClick={() => resetSource(() => setMode('file'))}><Upload size={16} /> 동영상 / 이미지</button>
@@ -308,8 +271,9 @@ export default function CctvEvidenceView() {
         <span className="tractor-log-body"><b>{row.video_position != null ? `녹화 ${row.video_position.toFixed(1)}초` : row.camera_id ? 'CCTV 프레임' : '이미지'}</b><small>{new Date(row.analyzed_at).toLocaleTimeString('ko-KR')} · 처리 {(row.inference_ms/1000).toFixed(1)}초</small><span><em>트랙터 {row.counts.tractor}</em><em>사람 {row.counts.person}</em></span></span>
       </button>)}</div>}</PagedList> : <div className="tractor-log-empty">분석을 시작하면 프레임 이미지와 탐지 결과가 로그에 추가됩니다.</div>}
     </section>
-    </> : !canRun && <p role="status" className="tractor-notice">{canReviewVision(user) ? '저장된 분석 결과를 조회하고 검토할 수 있습니다. 이 계정에서는 분석을 실행하지 않습니다.' : '저장된 분석 결과를 조회할 수 있습니다.'}</p>}
-    {authenticated && plantId && !(canRun && analyzing) && <VisionHistory key={`${user.userId}:${plantId}`} plantId={plantId} planId={plan.data?.plan_id} analysisId={params.get('evidence')} refresh={latestResult?.analysis_no} />}
-    <p className="text-muted">트랙터·사람의 존재를 탐지하는 초기 모델입니다. 작업 여부·경운/파종 종류는 아직 판정하지 않습니다. 같은 대상이 여러 프레임에 나타나므로 이력을 작업 횟수로 합산하지 마세요.</p>
+    {displayedResult?.analysis_id && <div className="fw-actions">
+      <Link className="fw-button" to={farmingPath('gallery', { plan: params.get('plan'), evidence: displayedResult.analysis_id })}>저장된 사진 상세 보기</Link>
+    </div>}
+    <p className="text-muted">탐지 결과만으로 작업 종류와 수행 여부를 판단할 수 없습니다. 같은 대상이 여러 프레임에 나타나므로 이력을 작업 횟수로 합산하지 마세요.</p>
   </div>
 }

@@ -1,7 +1,7 @@
 import { BookOpen, Sprout, Images, NotebookPen, FileCheck2, ShieldAlert } from 'lucide-react'
 
 const tabs = {
-  intro: ['이용 안내', BookOpen], plan: ['영농계획', Sprout], records: ['수행 기록', NotebookPen],
+  assessment: ['영농계획 평가', ShieldAlert], intro: ['이용 안내', BookOpen], plan: ['영농계획', Sprout], records: ['수행 기록', NotebookPen],
   gallery: ['사진 갤러리', Images], reports: ['보고서', FileCheck2], issues: ['현장 확인', ShieldAlert],
 }
 export function workspaceTab(params) {

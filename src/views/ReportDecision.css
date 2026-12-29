@@ -1,0 +1,8 @@
+.fw-report-decision {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 15px; line-height: 1.4;
+  padding: 6px 11px; border-radius: 8px; font-weight: 700; white-space: nowrap;
+  color: #495c69; background: #edf2f5;
+}
+.fw-report-decision[data-decision="approved"] { background: #e0f5ea; color: #116243; }
+.fw-report-decision[data-decision^="pending_"] { background: #fff2d5; color: #814900; }
+.fw-report-decision[data-decision="rejected"] { background: #ffeae6; color: #a12d1c; }

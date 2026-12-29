@@ -1,11 +1,11 @@
 import PagedList from '../../components/PagedList'
 import { useState } from 'react'
 import { CalendarDays, ChevronDown } from 'lucide-react'
-import { apiCropGuide, apiCropGuides, apiCropGuideVersions, apiCreatePlanSubmission, apiUpdatePlan, apiPlanMatches } from '../../lib/api'
+import { apiCropGuide, apiCropGuides, apiCropGuideVersions, apiCreatePlanSubmission, apiUpdatePlan, apiCancelPlan, apiPlanMatches } from '../../lib/api'
 import { guideForm, guideTaskDescription, planSubmissionPayload } from '../../lib/farmingWorkspace'
 import { defaultGuideYear } from '../../lib/riceGuideSchedule'
 import { riceCultivationNotes } from '../../lib/riceCultivationNotes'
-import { activityTypeLabel, planActivityIssues, planPeriod } from '../../lib/workflow'
+import { activityTypeLabel, planActivityIssues, planPeriod, ACTIVITY_TYPES } from '../../lib/workflow'
 import { QueryStatus, MutationStatus, useWorkflowQuery, useWorkflowMutation } from '../../components/WorkflowUI'
 import WorkspaceCameras from './WorkspaceCameras'
 import AnnualPlanDetails from './AnnualPlanDetails'
@@ -37,6 +37,26 @@ function GuidePlanCreation({ guide, workspace: w }) {
   </div>
 }
 
+function CancelPlan({ plan, close, changed }) {
+  const mutation = useWorkflowMutation()
+  const [comment, setComment] = useState('')
+  return <section className="fw-panel" aria-label="작업 계획 취소">
+    <h2>작업 계획 취소</h2>
+    <p><strong>{plan.title}</strong> · {plan.planned_start_date} ~ {plan.planned_end_date}</p>
+    <p role="alert" className="fw-guide-note">취소한 작업은 이행 평가에서 제외되며 수행 기록을 새로 제출할 수 없습니다. 기존 기록과 평가 이력은 남습니다.</p>
+    <form className="fw-form" onSubmit={e => {
+      e.preventDefault()
+      if (plan.status !== 'scheduled') return
+      mutation.run(() => apiCancelPlan(plan.plan_id, { comment: comment.trim() || null }), () => { changed(); close() })
+    }}>
+      <Field label="취소 사유"><textarea rows={3} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></Field>
+      <div className="fw-actions"><button type="button" className={button()} disabled={mutation.busy} onClick={close}>돌아가기</button>
+        <button className="fw-button fw-danger" disabled={mutation.busy}>계획 취소 확정</button></div>
+      <MutationStatus state={mutation} />
+    </form>
+  </section>
+}
+
 function PlanEdit({ plan, changed, close }) {
   const [error, setError] = useState('')
   const [unit, setUnit] = useState(plan.plan_granularity || 'period')
@@ -49,12 +69,13 @@ function PlanEdit({ plan, changed, close }) {
     if (!period.start || !period.end || period.end < period.start) { setError('작업 시작일과 종료일을 확인해 주세요.'); return }
     const payload = {
       title: values.title.trim(), description: values.description.trim() || null,
+      ...(values.activity_type !== plan.activity_type && { activity_type: values.activity_type }),
       plan_granularity: unit, planned_start_date: start,
       ...(unit === 'period' && { planned_end_date: end }),
     }
     mutation.run(async () => {
       const matches = await apiPlanMatches(plan.plan_id)
-      const revised = { ...plan, planned_start_date: period.start, planned_end_date: period.end }
+      const revised = { ...plan, ...payload, planned_start_date: period.start, planned_end_date: period.end }
       const issues = matches.filter(m => m.event_status === 'confirmed').flatMap(m => planActivityIssues(revised, { plant_id: plan.plant_id, activity_type: m.activity_type, started_at: m.event_started_at }))
       if (issues.length) throw new Error(`연결된 활동과 맞지 않는 수정입니다. ${issues[0]}`)
       const saved = await apiUpdatePlan(plan.plan_id, payload)
@@ -65,6 +86,10 @@ function PlanEdit({ plan, changed, close }) {
     }, () => { changed(); close() })
   }}><fieldset className="fw-live-fieldset" disabled={mutation.busy}>
     <Field label="작업 계획명"><input name="title" required maxLength={200} defaultValue={plan.title} /></Field>
+    <Field label="작업 유형"><select name="activity_type" defaultValue={plan.activity_type} required>
+      {!ACTIVITY_TYPES[plan.activity_type] && <option value={plan.activity_type}>{activityTypeLabel(plan.activity_type)}</option>}
+      {Object.entries(ACTIVITY_TYPES).map(([code, name]) => <option value={code} key={code}>{name}</option>)}
+    </select></Field>
     <Field label="계획 단위"><select value={unit} onChange={e => {
       if (e.target.value === 'period') { setStart(period.start); setEnd(period.end) }
       setUnit(e.target.value)
@@ -104,8 +129,10 @@ function WorkDetail({ plan, workspace: w, guideTask, crop, guideState }) {
       <h4>재배 가이드 <span>· {guideTask.start_month}월{guideTask.start_month !== guideTask.end_month && ` ~ ${guideTask.end_month}월`}</span></h4>
       <GuideTaskContent task={guideTask} crop={crop} />
     </section> : guideState && !guideState.loading && !guideState.error && <p className="fw-muted">이 작업에 연결된 가이드 항목이 없습니다.</p>}
+    <div className="fw-actions">
     {plan.status === 'scheduled' && w.hasPermission('vision:read') && w.hasPermission('farming_activity:read') && w.hasPermission('farming_activity:create') &&
       <button className={button(true)} onClick={() => w.navigate({ tab: 'records', view: 'write', plan: plan.plan_id })}>수행 기록 작성</button>}
+    </div>
   </>
 }
 
@@ -131,6 +158,9 @@ export default function WorkspacePlans({ workspace: w }) {
       {guides.data?.filter(g => g.status === 'active').map(g => <option key={g.guide_id} value={g.guide_id}>{g.crop_name} · v{g.current_version_number}</option>)}
     </select></Field>
   )
+  if (w.view === 'cancel-plan' && w.plan?.status === 'scheduled' && w.hasPermission('farming_plan:cancel')) {
+    return <CancelPlan key={w.planId} plan={w.plan} changed={w.changed} close={close} />
+  }
   if (editing) return <section className="fw-panel"><PlanEdit key={w.planId} plan={w.plan} changed={w.changed} close={close} /></section>
   if (w.view === 'cameras' && canConfigure) return <section className="fw-panel">
     <div className="fw-panel-head"><h2>카메라 · 자동 촬영 설정</h2><button className={button()} onClick={close}>계획 목록으로</button></div>
@@ -183,6 +213,8 @@ export default function WorkspacePlans({ workspace: w }) {
       <div className="fw-plans-pane" inert={reading ? '' : undefined}>
         <div className="fw-panel-head"><h2>내 영농계획</h2>
           <div className="fw-actions">
+            {w.plan?.status === 'scheduled' && w.hasPermission('farming_plan:cancel') &&
+              <button className="fw-button fw-danger-link" onClick={() => w.navigate({ plan: w.planId, view: 'cancel-plan' })}>계획 취소</button>}
             {w.plan?.status === 'scheduled' && w.hasPermission('farming_plan:update') && w.hasPermission('farming_match:read') &&
               <button className={button()} title={w.plan.title} onClick={() => w.navigate({ plan: w.planId, view: 'edit-plan' })}>선택한 작업 수정</button>}
             {canCreate && <button className={button(true)} onClick={() => w.navigate({ view: 'guide' })}>가이드로 영농계획 작성</button>}
