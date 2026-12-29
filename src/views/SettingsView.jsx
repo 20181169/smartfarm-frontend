@@ -13,6 +13,7 @@ export default function SettingsView() {
       <section className="card"><div className="card-header"><h3 className="card-title"><User /> 나의 설정 정보</h3></div>
         <Info label="이름" value={real ? user.name : null} /><Info label="이메일" value={real ? user.email : null} />
         <Info label="역할" value={real ? user.roleName : null} />
+        {real && <p className="text-muted">다른 역할로 업무를 처리하려면 로그아웃 후 해당 계정으로 다시 로그인해 주세요.</p>}
         <Info label="연락처" value="준비 중" />
         <p className="text-muted">연락처 등록과 개인 설정 변경은 준비 중입니다.</p>
       </section>

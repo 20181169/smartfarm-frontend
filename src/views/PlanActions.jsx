@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usesActivityReview } from '../lib/permissions'
 import { useApp } from '../context/useApp'
 import { apiUpdatePlan, apiCancelPlan, apiMatchCandidates, apiMatchActivity, apiFarmingActivity } from '../lib/api'
 import { useWorkflowMutation, useWorkflowQuery, MutationStatus, QueryStatus } from '../components/WorkflowUI'
@@ -33,7 +34,8 @@ function MatchForm({ plan, matches, onDone, onBusy, disabled }) {
   </fieldset><MutationStatus state={mutation} /></form>
 }
 export default function PlanActions({ plan, matches, onDone, onBusy, disabled, mode, setMode }) {
-  const { hasPermission } = useApp()
+  const { user, hasPermission } = useApp()
+  const canLink = !usesActivityReview(user) && hasPermission('farming_match:read') && hasPermission('farming_match:update')
   const [matchBusy, setMatchBusy] = useState(false)
   const [granularity, setGranularity] = useState(plan.plan_granularity)
   const mutation = useWorkflowMutation()
@@ -57,9 +59,9 @@ export default function PlanActions({ plan, matches, onDone, onBusy, disabled, m
   return <section aria-label="계획 관리"><div className="workflow-actions">
     {hasPermission('farming_plan:update') && <button className="icon-btn" disabled={disabled || mutation.busy || matchBusy} onClick={() => setMode(mode === 'edit' ? '' : 'edit')}>계획 수정</button>}
     {hasPermission('farming_plan:cancel') && <button className="icon-btn" disabled={disabled || mutation.busy || matchBusy} onClick={() => setMode(mode === 'cancel' ? '' : 'cancel')}>계획 취소</button>}
-    {hasPermission('farming_match:read') && hasPermission('farming_match:update') && <button className="icon-btn" disabled={disabled || mutation.busy || matchBusy} onClick={() => setMode(mode === 'match' ? '' : 'match')}>확정된 영농활동 연결</button>}
+    {canLink && <button className="icon-btn" disabled={disabled || mutation.busy || matchBusy} onClick={() => setMode(mode === 'match' ? '' : 'match')}>확정된 영농활동 연결</button>}
   </div>
-    {mode === 'match' ? <MatchForm plan={plan} matches={matches} onDone={onDone} onBusy={setMatchBusy} disabled={disabled} /> : mode && <form onSubmit={submit} className="workflow-form"><fieldset disabled={disabled || mutation.busy}>
+    {mode === 'match' && canLink ? <MatchForm plan={plan} matches={matches} onDone={onDone} onBusy={setMatchBusy} disabled={disabled} /> : mode && <form onSubmit={submit} className="workflow-form"><fieldset disabled={disabled || mutation.busy}>
       {mode === 'cancel' ? <><p>이 계획을 취소하면 평가 대상에서 제외됩니다. 취소할 계획이 맞는지 확인해 주세요.</p><label>취소 사유<textarea name="comment" maxLength={2000} /></label></> : <>
         <label>계획명<input aria-label="수정 계획명" name="title" maxLength={200} required defaultValue={plan.title} /></label>
         <label>작업 유형<ActivityTypeSelect aria-label="수정 작업 유형" name="activity_type" required defaultValue={plan.activity_type} /></label>

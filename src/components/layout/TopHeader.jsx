@@ -8,7 +8,7 @@ export default function TopHeader({ navOpen, navToggleRef, onToggleNav, onOpenAu
     plant, plantId, plantList, selectPlant, canSwitchPlant, user, logout, connected, isLive, liveState,
   } = useApp()
   // 현재 선택 발전소가 목록에 없으면(데모↔백엔드 전환 직후) 앞에 붙여 셀렉터 값 불일치 방지.
-  const options = user?.source === 'api' ? plantList : plantList.some((p) => p.id === plantId) ? plantList : [plant, ...plantList]
+  const options = user?.source === 'api' || !plant ? plantList : plantList.some((p) => p.id === plantId) ? plantList : [plant, ...plantList]
   const [stamp, setStamp] = useState(nowStamp())
 
   useEffect(() => {

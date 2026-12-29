@@ -120,7 +120,7 @@ const peakOf = (inv) => (inv._live ? inv.peakKw : inv.powerKw * 1.25)
 const freqOf = (inv) => (inv._live ? inv.freqHz : 60)
 
 export default function EquipmentView() {
-  const { plant, liveState } = useApp()
+  const { plant, liveState, hasPermission } = useApp()
   const [tab, setTab] = useState('inverter')
   const [logModal, setLogModal] = useState(null) // 'inverter' | 'mppt' | null
 
@@ -145,7 +145,7 @@ export default function EquipmentView() {
         </div>
       </div>
 
-      {plant._backend && <DeviceInventory plantId={plant.id} />}
+      {plant._backend && hasPermission('device:read') && <DeviceInventory plantId={plant.id} />}
 
       <div className="card">
         <div className="card-header">

@@ -1,3 +1,4 @@
+import { demoEnabled } from './lib/demoMode'
 import {
   HashRouter,
   Routes,
@@ -77,7 +78,7 @@ export default function App() {
 
           <Route
             path="report"
-            element={<ReportView />}
+            element={demoEnabled ? <ReportView /> : <DemoBoundary title="정기 발전 · AI 수익 분석 보고서" />}
           />
 
           <Route
@@ -131,7 +132,7 @@ export default function App() {
           <Route
             path="inspection"
             element={
-              <RequirePermission permissions={ROUTE_PERMISSIONS['/inspection']}><InspectionView /></RequirePermission>
+              <RequirePermission permissions={ROUTE_PERMISSIONS['/inspection']}>{demoEnabled ? <InspectionView /> : <DemoBoundary title="현장 점검 및 행정조치 관리" />}</RequirePermission>
             }
           />
 

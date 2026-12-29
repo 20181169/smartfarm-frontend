@@ -1,3 +1,4 @@
+import { demoEnabled } from '../../lib/demoMode'
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
@@ -10,7 +11,7 @@ function FarmingMenu({ item, current, search, onClose }) {
   const params = new URLSearchParams(current ? search : '')
   const tab = params.get('tab')
   const active = item.children.find(child => child.tab === tab)?.tab ?? 'intro'
-  const sample = params.get('mode') === 'sample'
+  const sample = demoEnabled && params.get('mode') === 'sample'
   const Icon = item.icon
   return <li>
     <button type="button" className="nav-link nav-group-toggle" onClick={() => setExpanded(!expanded)}

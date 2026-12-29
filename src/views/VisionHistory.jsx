@@ -26,7 +26,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
   const usage = useWorkflowQuery(signal => canReadActivities ? apiEvidenceUsage(plantId, signal) : Promise.resolve(new Map()), [plantId, id, reload, refresh, canReadActivities])
   const protectedPhoto = usage.data?.get(id)?.status === 'confirmed'
   const [imageType, setImageType] = useState('annotated')
-  const reviews = useWorkflowQuery(signal => apiVisionReviews(id, signal), [id, reload, refresh])
+  const reviews = useWorkflowQuery(signal => state.data ? apiVisionReviews(id, signal) : Promise.resolve([]), [id, reload, refresh, state.data])
   const [result, setResult] = useState('')
   const [comment, setComment] = useState('')
   const [saving, setSaving] = useState(false)
@@ -39,7 +39,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
     const abort = new AbortController()
     setState({ loading: true })
     apiAssessmentAnalysis(id, abort.signal).then(data => {
-      if (data.plant_id !== plantId) throw new Error('선택한 발전소의 증빙이 아닙니다.')
+      if (data.plant_id !== plantId || data.analysis_id !== id) throw new Error('선택한 발전소의 증빙이 아닙니다.')
       if (!abort.signal.aborted) setState({ data })
     }).catch(e => { if (!abort.signal.aborted) setState({ error: message(e) }) })
     return () => abort.abort()
@@ -48,11 +48,12 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
     const abort = new AbortController()
     let url
     setImage(null); setImageError('')
+    if (!state.data) return
     apiReportEvidenceImage(id, imageType, abort.signal).then(blob => {
       if (!abort.signal.aborted) { url = URL.createObjectURL(blob); setImage(url) }
     }).catch(e => { if (!abort.signal.aborted) setImageError(e.status === 404 ? '저장된 증빙 이미지가 없습니다.' : message(e)) })
     return () => { abort.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [id, imageType])
+  }, [id, imageType, state.data])
   async function review(event) {
     event.preventDefault()
     if (pending.current || !result || (result === 'rejected' && (protectedPhoto || !comment.trim())) || !canReviewVision(user)) return
@@ -78,7 +79,7 @@ function SavedAnalysis({ id, plantId, planId, refresh, onReviewed, devices }) {
       <div className="table-wrap"><table className="data"><thead><tr><th>탐지 대상</th><th>탐지 점수</th></tr></thead><tbody>{state.data.detections?.map((d,i) => <tr key={d.detection_id || i}><td>{{ tractor: '트랙터', person: '사람', car: '승용차', truck: '트럭' }[d.label] || d.label}</td><td>{Number.isFinite(d.confidence) ? d.confidence.toFixed(2) : '—'}</td></tr>)}</tbody></table></div>
       {!state.data.detections?.length && <p>탐지된 객체가 없습니다.</p>}
       <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
-      {protectedPhoto && <p>승인된 일지에 연결된 사진입니다. 사진을 반려하려면 먼저 일지 승인을 취소하세요.</p>}
+      {protectedPhoto && <p>승인된 일지에 연결된 사진입니다.{canReviewVision(user) && ' 사진을 반려하려면 먼저 일지 승인을 취소하세요.'}</p>}
       {canReviewVision(user) && <form onSubmit={review} className="stack vision-review-form">
         <label className="field">검토 결과<select aria-label="영상 검토 결과" required value={result} disabled={saving} onChange={e => setResult(e.target.value)}><option value="">선택하세요</option>{['confirmed','rejected','pending'].map(value => <option key={value} value={value} disabled={state.data.status === value || (value === 'rejected' && protectedPhoto)}>{STATUS[value]}</option>)}</select></label>
         <label className="field">검토 의견<textarea aria-label="영상 검토 의견" required={result === 'rejected'} value={comment} disabled={saving} maxLength={2000} rows={3} onChange={e => setComment(e.target.value)} /></label>

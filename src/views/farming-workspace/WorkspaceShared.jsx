@@ -25,5 +25,5 @@ export function EvidencePhoto({ id, type = 'annotated' }) {
     }).catch(e => { if (!abort.signal.aborted) setState({ error: e.status === 404 ? '저장된 이미지가 없습니다.' : '이미지를 불러오지 못했습니다.' }) })
     return () => { abort.abort(); if (url) URL.revokeObjectURL(url) }
   }, [id, type])
-  return state.url ? <img className="fw-live-photo" src={state.url} alt="서버에 저장된 영농 증빙" /> : <div className="fw-no-photo">{state.error || '증빙 이미지 불러오는 중…'}</div>
+  return state.url ? <img className="fw-live-photo" src={state.url} alt="서버에 저장된 영농 증빙" onError={() => setState({ error: '이미지를 표시할 수 없습니다.' })} /> : <div className="fw-no-photo">{state.error || '증빙 이미지 불러오는 중…'}</div>
 }

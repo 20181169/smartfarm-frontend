@@ -1,9 +1,23 @@
 // UI hints only. API authorization and plant/region scope remain server-owned.
+const oversightRoles = new Set(['INSPECTOR', 'ADMINISTRATIVE_ADMIN', 'CENTRAL_ADMIN', 'VIEWER'])
+const restrictedActions = new Set([
+  'farming_activity:create', 'farming_activity:update', 'farming_plan:create',
+  'farming_plan:update', 'farming_plan:cancel', 'farming_assessment:update',
+  'report:generate', 'vision:run', 'vision:review',
+])
+
+export function usesActivityReview(user) {
+  return user?.source === 'api' && oversightRoles.has(user.roleCode)
+}
+
 export function hasPermission(user, permission) {
+  if (usesActivityReview(user) && restrictedActions.has(permission)) return false
+  if (permission === 'farming_activity:review' && user?.roleCode !== 'INSPECTOR') return false
   return user?.source === 'api' && Array.isArray(user.permissions) && user.permissions.includes(permission)
 }
 
 export function currentUser(me) {
+  if (!me?.user_id || !me.role_code) throw new Error('로그인 계정 정보를 확인할 수 없습니다.')
   const permissionsLoaded = Array.isArray(me?.permissions) && me.permissions.every((p) => typeof p === 'string')
   return {
     userId: me.user_id, email: me.email, name: me.name,
@@ -11,6 +25,17 @@ export function currentUser(me) {
     source: 'api', permissionsLoaded,
     permissions: permissionsLoaded ? [...new Set(me.permissions)] : [],
   }
+}
+
+export function reportReviewStage(user) {
+  if (!hasPermission(user, 'report:read')) return null
+  if (user.roleCode === 'INSPECTOR' && hasPermission(user, 'report:review')) return 'review'
+  if (user.roleCode === 'ADMINISTRATIVE_ADMIN' && hasPermission(user, 'report:final_approve')) return 'final'
+  return null
+}
+
+export function canOpenReportReview(user) {
+  return !!reportReviewStage(user)
 }
 
 // Requirements describe each screen, never a role-to-permission matrix.

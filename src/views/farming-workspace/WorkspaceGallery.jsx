@@ -37,26 +37,26 @@ export function EvidenceDetail({ id, workspace: w, initialImageType, activity })
   const [version, setVersion] = useState(0), [chosenImage, setImageType] = useState(initialImageType), [decision, setDecision] = useState(''), [comment, setComment] = useState('')
   const state = useWorkflowQuery(async signal => {
     const result = await apiAssessmentAnalysis(id, signal)
-    if (result.plant_id !== w.plantId) throw new Error('현재 발전소의 사진이 아닙니다.')
+    if (result.plant_id !== w.plantId || result.analysis_id !== id) throw new Error('현재 발전소의 사진이 아닙니다.')
     return result
   }, [id, version, w.version])
   const imageType = chosenImage || (state.data?.status === 'candidate' ? 'source' : 'annotated')
   const owner = activity || w.usage.data?.get(id)
   const protectedPhoto = owner?.status === 'confirmed'
-  const reviews = useWorkflowQuery(signal => apiVisionReviews(id, signal), [id, version, w.version])
+  const reviews = useWorkflowQuery(signal => state.data ? apiVisionReviews(id, signal) : Promise.resolve([]), [id, version, w.version, state.data])
   const mutation = useWorkflowMutation()
   return <section className="fw-photo-detail" aria-label="운영 사진 상세"><QueryStatus state={state} />{state.data && <>
     <h3>사진 상세 · {STATUS[state.data.status] || state.data.status}</h3><div className="fw-actions"><button className={button(imageType === 'source')} onClick={() => setImageType('source')}>원본 사진</button><button className={button(imageType === 'annotated')} onClick={() => setImageType('annotated')}>AI 결과 사진</button></div>
-    <EvidencePhoto id={id} type={imageType} /><p>촬영 {dateTime(state.data.captured_at)} · 분석 {dateTime(state.data.analyzed_at)}</p><p>{state.data.status === 'candidate' && '미검수 예측 · 확정 통계 제외 · '}{state.data.detections?.length ? state.data.detections.map(d => `${d.label} ${Number.isFinite(d.confidence) ? (d.confidence * 100).toFixed(1) + '%' : ''}`).join(' · ') : '탐지된 객체 없음'}</p>
+    <EvidencePhoto id={id} type={imageType} /><p>촬영 {dateTime(state.data.captured_at)} · 분석 {dateTime(state.data.analyzed_at)}</p><p>{state.data.status === 'candidate' && '미검수 예측 · 확정 통계 제외 · '}{state.data.detections?.length ? state.data.detections.map(d => `${d.label} ${Number.isFinite(d.confidence) && d.confidence >= 0 && d.confidence <= 1 ? (d.confidence * 100).toFixed(1) + '%' : '신뢰도 미제공'}`).join(' · ') : state.data.detections?.length === 0 ? '탐지된 객체 없음' : 'AI 분석 정보 미제공'}</p>
     <QueryStatus state={reviews} />{reviews.data && <ReviewHistory items={reviews.data} />}
-    {protectedPhoto && <p>승인된 수행 기록에 첨부된 사진입니다. 사진을 반려하려면 먼저 일지 승인을 취소하세요.</p>}
+    {protectedPhoto && <p>승인된 수행 기록에 첨부된 사진입니다.{canReviewVision(w.user) && ' 사진을 반려하려면 먼저 일지 승인을 취소하세요.'}</p>}
     {canReviewVision(w.user) && <form className="fw-form" onSubmit={e => { e.preventDefault(); if (!decision || decision === 'rejected' && !comment.trim()) return; mutation.run(async () => {
       try { return await apiReviewVision(id, { status: decision, comment: comment.trim() || null }) }
       catch (e) { if (e.status === 409) { setDecision(''); w.changed(); throw new Error(e.message + ' · 연결된 일지의 승인 상태를 확인해 주세요.') } throw e }
     }, () => { setVersion(v => v + 1); setComment(''); setDecision(''); w.changed() }) }}><fieldset className="fw-live-fieldset" disabled={mutation.busy}><Field label="사진 검토 결과"><select required value={decision} onChange={e => setDecision(e.target.value)}><option value="">검토 결과 선택</option><option value="confirmed" disabled={state.data.status === 'confirmed'}>확정</option><option value="rejected" disabled={protectedPhoto || state.data.status === 'rejected'}>반려</option></select></Field><Field label="사진 검토 의견"><textarea rows={3} required={decision === 'rejected'} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></Field><button className={button(true)} disabled={!decision || (protectedPhoto && decision === 'rejected') || decision === state.data.status || (decision === 'rejected' && !comment.trim())}>사진 검토 저장</button></fieldset></form>}
     {w.user?.roleCode === 'PLANT_OPERATOR' && !canReviewVision(w.user) && <p className="fw-muted">사진을 확정하려면 계정에 사진 검토 권한이 필요합니다. 계획 기반 일지에는 후보 사진도 첨부할 수 있습니다.</p>}
     <MutationStatus state={mutation} />
-    {(w.hasPermission('farming_activity:create') || w.hasPermission('farming_activity:review')) && <button className={button()} onClick={() => w.navigate({ tab: 'issues', view: 'note', issueEvidence: id })}>이 사진의 현장 확인 메모</button>}
+    {w.navigate && (w.hasPermission('farming_activity:create') || w.hasPermission('farming_activity:review')) && <button className={button()} onClick={() => w.navigate({ tab: 'issues', view: 'note', issueEvidence: id })}>이 사진의 현장 확인 메모</button>}
   </>}</section>
 }
 

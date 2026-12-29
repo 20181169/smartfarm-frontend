@@ -4,7 +4,7 @@ import { workflowError, workflowStates, workflowTime } from '../lib/workflow'
 import './Workflow.css'
 
 // Callers provide stable query keys; aborted or older requests never replace a new selection.
-export function useWorkflowQuery(load, keys, keepPrevious = false, { pollWhileVisible = false } = {}) {
+export function useWorkflowQuery(load, keys, keepPrevious = false, { pollWhileVisible = false, pollIntervalMs = 5000 } = {}) {
   const [state, setState] = useState({ loading: true })
   const [version, setVersion] = useState(0)
   useEffect(() => {
@@ -28,7 +28,7 @@ export function useWorkflowQuery(load, keys, keepPrevious = false, { pollWhileVi
         }
       } finally {
         pending = false
-        if (pollWhileVisible && !controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, 5000)
+        if (pollWhileVisible && !controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, pollIntervalMs)
       }
     }
     function visibilityChanged() {
@@ -43,7 +43,7 @@ export function useWorkflowQuery(load, keys, keepPrevious = false, { pollWhileVi
       document.removeEventListener('visibilitychange', visibilityChanged)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...keys, version, pollWhileVisible])
+  }, [...keys, version, pollWhileVisible, pollIntervalMs])
   return { ...state, reload: () => setVersion(v => v + 1) }
 }
 export function useWorkflowMutation() {
@@ -65,9 +65,10 @@ export function QueryStatus({ state }) {
 export function MutationStatus({ state }) {
   return <>{state.error && <p role="alert" className="workflow-error">{state.error}</p>}{state.notice && <p role="status">{state.notice}</p>}</>
 }
-export function ReviewHistory({ items }) {
+export function ReviewHistory({ items, activity = false }) {
+  const label = status => activity && status === 'confirmed' ? '이행 확인' : workflowStates[status] || status
   return <section aria-label="검토 이력"><h4>검토 이력</h4>{items.length ? <PagedList items={items} label="검토 이력">{pageItems => <ol className="workflow-history">{pageItems.map(r => <li key={r.review_id}>
-    <b>{workflowStates[r.previous_status] || r.previous_status} → {workflowStates[r.new_status] || r.new_status}</b>
+    <b>{label(r.previous_status)} → {label(r.new_status)}</b>
     <p>{r.comment || '의견 없음'}</p><small>{workflowTime(r.reviewed_at)}{r.reviewer_name && ` · 검토자 ${r.reviewer_name}`}</small>
   </li>)}</ol>}</PagedList> : <p>검토 이력이 없습니다.</p>}</section>
 }

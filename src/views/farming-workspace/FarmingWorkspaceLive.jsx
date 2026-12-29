@@ -16,13 +16,13 @@ import ReviewerTasks, { hasReviewTasks } from '../../components/ReviewerTasks'
 const readable = { plan: 'farming_plan:read', gallery: 'vision:read', records: 'farming_activity:read', reports: 'report:read', issues: 'plant:read' }
 
 export default function FarmingWorkspaceLive() {
-  const { plant, refreshBackend, backendPlants, hasPermission } = useApp()
+  const { user, plant, refreshBackend, backendPlants, hasPermission } = useApp()
   const [params, setParams] = useSearchParams()
   if (!plant?._backend && workspaceTab(params) === 'intro') {
     const go = tab => setParams(params.get('plan') ? { tab, plan: params.get('plan') } : { tab })
     return <div className="farming-workspace"><div className="fw-screen">
-      <WorkspaceNavigation tab="intro" go={go} reviewer={hasReviewTasks(hasPermission)} />
-      {hasReviewTasks(hasPermission) ? <ReviewerTasks /> : <WorkspaceIntro go={go} canOpen={key => hasPermission(readable[key])} />}
+      <WorkspaceNavigation tab="intro" go={go} reviewer={hasReviewTasks(user)} />
+      {hasReviewTasks(user) ? <ReviewerTasks /> : <WorkspaceIntro go={go} canOpen={key => hasPermission(readable[key])} />}
     </div></div>
   }
   if (!plant?._backend) return <div className="farming-workspace"><section className="fw-panel"><p role="status">{backendPlants.length ? '발전소 자료를 준비하고 있습니다.' : '접근 가능한 발전소를 불러오는 중이거나 등록된 발전소가 없습니다.'}</p>{!backendPlants.length && <button className="fw-button" onClick={refreshBackend}>발전소 조회 재시도</button>}</section></div>
@@ -69,7 +69,7 @@ function LiveWorkspace() {
   const navigate = changes => setParams(previous => {
     const next = new URLSearchParams(previous)
     if (changes.tab && changes.tab !== previous.get('tab')) {
-      for (const key of ['view', 'activity', 'evidence', 'issueEvidence', 'report', 'offset', 'scope']) next.delete(key)
+      for (const key of ['view', 'activity', 'evidence', 'issueEvidence', 'report', 'reportPlant', 'offset', 'scope']) next.delete(key)
     }
     Object.entries(changes).forEach(([key, value]) => value == null || (value === '' && key !== 'plan') ? next.delete(key) : next.set(key, value))
     return next
@@ -78,13 +78,13 @@ function LiveWorkspace() {
   const changed = () => setVersion(v => v + 1)
   const shared = { user, plant, plantId, hasPermission, plans, submissions, events, usage, selection, editing, draft, updateDraft, clearDraft, view, plan, planId, params, navigate, go, changed, version }
   return <div className="farming-workspace"><div className="fw-screen">
-    <WorkspaceNavigation tab={tab} go={go} reviewer={hasReviewTasks(hasPermission)} />
+    <WorkspaceNavigation tab={tab} go={go} reviewer={hasReviewTasks(user)} />
     {tab === 'records' && hasPermission(readable.records) && view === 'assess' &&
       <section className="fw-panel fw-live-context"><PlanSelect workspace={shared} onChange={id => navigate({ plan: id })} />
         {plan && <p className="fw-muted">이 계획의 작업 유형과 기간을 기준으로 합니다.</p>}<QueryStatus state={plans} />
       </section>}
     {tab !== 'intro' && !(tab === 'plan' && view === 'new-plan') && params.get('plan') && plans.data && !plan && <div className="fw-error" role="alert">이 발전소의 계획을 다시 선택해 주세요. <button className="fw-button" onClick={() => navigate({ plan: null, activity: null, evidence: null })}>이전 계획 선택 해제</button></div>}
-    {tab === 'intro' && (hasReviewTasks(hasPermission) ? <ReviewerTasks /> : <WorkspaceIntro go={go} canOpen={key => hasPermission(readable[key])} />)}
+    {tab === 'intro' && (hasReviewTasks(user) ? <ReviewerTasks /> : <WorkspaceIntro go={go} canOpen={key => hasPermission(readable[key])} />)}
     {tab !== 'intro' && (!hasPermission(readable[tab]) ? <section className="fw-panel"><p role="status">이 단계의 자료를 조회할 권한이 없습니다.</p></section> : <>
       {tab === 'plan' && <WorkspacePlans workspace={shared} />}
       {tab === 'gallery' && <WorkspaceGallery workspace={shared} />}

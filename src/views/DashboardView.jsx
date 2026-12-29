@@ -1,3 +1,4 @@
+import { demoEnabled } from '../lib/demoMode'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -37,7 +38,7 @@ function ChangeText({ change, pct, digits = 0, basis = '' }) {
 function MarketPendingBadge({ market }) {
   if (market.loading) return <span className="badge badge-neutral">시세 불러오는 중</span>
   const why = market.status === 'nokey' ? '공공데이터포털 인증키(VITE_DATA_GO_KR_KEY) 미설정' : market.error || ''
-  return <span className="badge badge-neutral" title={why || undefined}>데모 시세</span>
+  return <span className="badge badge-neutral" title={why || undefined}>{demoEnabled ? '데모 시세' : '시세 미제공'}</span>
 }
 
 // 시세를 불러오는 동안 차트 자리
@@ -74,7 +75,7 @@ function GenCard({ title, badge, color, value, unit, chart, tableHead, tableRows
         <span style={{ fontSize: 24, fontWeight: 800, color }}>{value}</span>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-3)' }}>{unit}</span>
       </div>
-      {mode === 'chart' ? (
+      {!chart ? <div className="chart-box text-muted" role="status">발전 이력이 제공되지 않습니다.</div> : mode === 'chart' ? (
         <div className="chart-box" style={{ height: 140 }}>{chart}</div>
       ) : (
         <div className="table-wrap" style={{ maxHeight: 140, overflowY: 'auto' }}>
@@ -252,16 +253,18 @@ export default function DashboardView() {
     return e ? ` · 최신 조회 실패로 저장된 값 표시(${e})` : ''
   }
   const priceSource = priceLoading ? '시세 불러오는 중'
+    : !demoEnabled && price.weight == null ? '계약 가중치 미제공'
     : kpxSmp && kpxRec ? 'KPX 시세' : kpxSmp || kpxRec ? 'KPX 시세·데모 단가' : '데모 단가'
 
   // RPS 카드: 실연동이면 금일 실측 발전량 × 단가, 이력이 필요한 월·누적 값은 '-'
-  const won = (f) => (gen == null || priceLoading ? '-' : `${nf(Math.round(f(gen, price)))} 원`)
+  const won = (calculate, available) => gen == null || priceLoading || !available
+    ? '-' : `${nf(Math.round(calculate(gen, price)))} 원`
   const rps = isLive
     ? {
-        smpDaily: won(smpWon),
+        smpDaily: won(smpWon, price.smp != null),
         smpMonthly: '-',
         recLabel: '일 발전금액',
-        recRevenue: won(recWon),
+        recRevenue: won(recWon, price.rec != null && price.weight != null),
         recAcc: '-',
       }
     : {
@@ -285,7 +288,7 @@ export default function DashboardView() {
       label: genLabel,
       icon: Sun, tint: 'var(--blue)', bg: 'color-mix(in srgb, var(--blue) 14%, transparent)',
       value: gen == null ? '-' : nf(gen), unit: gen == null ? '' : 'kWh', color: 'var(--blue)',
-      meterLabel: `목표(${plant.targetGenKwh}kWh) 대비`, meterVal: ratio === '-' ? '-' : `${ratio}%`,
+      meterLabel: plant.targetGenKwh ? `목표(${plant.targetGenKwh}kWh) 대비` : '목표 발전량 미제공', meterVal: ratio === '-' ? '-' : `${ratio}%`,
       meterPct: ratio === '-' ? 0 : +ratio, gradient: 'linear-gradient(90deg,#3b82f6,#10b981)',
     },
     {
@@ -293,7 +296,7 @@ export default function DashboardView() {
       value: plant.todayRevenueMan == null ? '-' : plant.todayRevenueMan.toFixed(1),
       unit: plant.todayRevenueMan == null ? '' : '만원', color: 'var(--terracotta)',
       meterLabel: 'SMP+REC 연산', meterVal: plant.todayRevenueMan == null ? '-' : '정상',
-      meterPct: 82, gradient: 'linear-gradient(90deg,#f59e0b,#10b981)',
+      meterPct: plant.todayRevenueMan == null ? 0 : 82, gradient: 'linear-gradient(90deg,#f59e0b,#10b981)',
     },
     {
       label: '온실가스 감축량', icon: Leaf, tint: 'var(--emerald)', bg: 'color-mix(in srgb, var(--emerald) 14%, transparent)',
@@ -312,7 +315,7 @@ export default function DashboardView() {
   ]
 
   // 실발전소 화면에서 데모 값인 카드 표시 (시세·이력·작물은 백엔드 미제공)
-  const demoBadge = plant._backend ? '데모' : null
+  const demoBadge = demoEnabled && plant._backend ? '데모' : null
 
   return (
     <div className="view stack">
@@ -329,12 +332,12 @@ export default function DashboardView() {
         <div className="view-sub">
           {isLive
             ? plant._stale
-              ? `백엔드 연동됨 · 계측 데이터 수신 지연 (마지막 수신: ${plant._lastUpdatedAt ? new Date(plant._lastUpdatedAt).toLocaleString('ko-KR') : '확인 불가'}) · 시세/이력/작물은 데모`
+              ? `백엔드 연동됨 · 계측 데이터 수신 지연 (마지막 수신: ${plant._lastUpdatedAt ? new Date(plant._lastUpdatedAt).toLocaleString('ko-KR') : '확인 불가'})${demoEnabled ? ' · 시세/이력/작물은 데모' : ''}`
               : `인버터·환경센서 실시간 텔레메트리 (백엔드 연동)${
                   plant._invNoResponse
                     ? ` · 인버터 ${plant._invNoResponse}/${plant._invTotal}대 통신 두절`
                     : plant._invNoData ? ` · 인버터 ${plant._invNoData}/${plant._invTotal}대 계측값 없음(정지 또는 통신 무응답)` : ''
-                } · 시세/이력/작물은 데모`
+                }${demoEnabled ? ' · 시세/이력/작물은 데모' : ''}`
             : '실시간 발전 · 수익 · AI 진단 통합 모니터링'}
         </div>
       </div>
@@ -384,9 +387,9 @@ export default function DashboardView() {
       {/* 자산 수익 */}
       <div className="card">
         <div className="card-header">
-          <span className="card-title"><Coins /> 발전 자산 수익 현황 [SMP + (REC × 가중치 {price.weight})] & 친환경 ESG</span>
+          <span className="card-title"><Coins /> 발전 자산 수익 현황 {price.weight != null && `[SMP + (REC × 가중치 ${price.weight})]`} & 친환경 ESG</span>
           <span className="text-muted hide-sm" style={{ fontSize: 12 }}>
-            {priceLoading ? '시세 불러오는 중…' : (
+            {priceLoading ? '시세 불러오는 중…' : price.weight == null ? '계약 가중치 미제공' : (
               <>
                 SMP <b className="text-terra">{price.smp.toFixed(2)}원</b>{kpxSmp && ` (${ymdLabel(market.smp.date)} 평균)`}
                 {' · '}REC <b className="text-sage">{nf(Math.round(price.rec))}원</b>{kpxRec && ` (${ymdLabel(market.rec.date)} 종가)`} (×{price.weight})
@@ -403,7 +406,7 @@ export default function DashboardView() {
             </div>
           ))}
         </div>
-        {isLive && (
+        {isLive && price.weight != null && (
           <div className="text-muted" style={{ fontSize: 11.5, marginTop: 10 }}>
             금일 수익은 실측 발전량 × 위 단가({priceSource === 'KPX 시세'
               ? `KPX 시세: SMP ${ymdLabel(market.smp.date)} 육지 평균 · REC ${ymdLabel(market.rec.date)} 종가`
@@ -473,25 +476,25 @@ export default function DashboardView() {
           <div className="card-header">
             <span className="card-title"><Sprout /> 작물 · 토양 센서</span>
             {plant._backend
-              ? <span className="badge badge-neutral">데모 · 센서 미연동</span>
+              ? <span className="badge badge-neutral">{demoEnabled ? '데모 · 센서 미연동' : '미등록 항목은 -로 표시'}</span>
               : <span className="badge badge-active">생육 양호</span>}
           </div>
           <div className="info-list">
-            <div className="info-row"><span>재배 작물</span><b>{plant.cropType}</b></div>
-            <div className="info-row"><span>차광률</span><b>{plant.shadingRatio}</b></div>
-            <div className="info-row"><span>토양 수분</span><b className="text-blue">{plant.soilMoisture}</b></div>
-            <div className="info-row"><span>토양 온도</span><b>{plant.soilTemp}</b></div>
-            <div className="info-row"><span>작물 생육 지수</span><b className="text-sage">{plant.cropGrowthIndex}</b></div>
+            <div className="info-row"><span>재배 작물</span><b>{plant.cropType ?? '-'}</b></div>
+            <div className="info-row"><span>차광률</span><b>{plant.shadingRatio ?? '-'}</b></div>
+            <div className="info-row"><span>토양 수분</span><b className="text-blue">{plant.soilMoisture ?? '-'}</b></div>
+            <div className="info-row"><span>토양 온도</span><b>{plant.soilTemp ?? '-'}</b></div>
+            <div className="info-row"><span>작물 생육 지수</span><b className="text-sage">{plant.cropGrowthIndex ?? '-'}</b></div>
           </div>
         </div>
 
         {/* 일 발전량 */}
         <GenCard
-          title="일 발전량" badge={isLive ? '그래프 데모' : null} color="var(--blue)"
+          title="일 발전량" badge={isLive && demoEnabled ? '그래프 데모' : null} color="var(--blue)"
           value={gen == null ? '-' : nf(gen)} unit={gen == null ? '' : 'kWh'}
-          chart={<HourlyGenChart hourly={plant.hourly} predict={plant.hourlyPredict} />}
+          chart={demoEnabled ? <HourlyGenChart hourly={plant.hourly} predict={plant.hourlyPredict} /> : null}
           tableHead={['시간', '금일(kWh)', '전일(kWh)']}
-          tableRows={['06h', '08h', '10h', '12h', '14h', '16h', '18h'].map((h, i) => [h, `${plant.hourly[i] ?? 0}`, `${Math.round((plant.hourly[i] ?? 0) * 0.9)}`])}
+          tableRows={demoEnabled ? ['06h', '08h', '10h', '12h', '14h', '16h', '18h'].map((h, i) => [h, `${plant.hourly[i] ?? 0}`, `${Math.round((plant.hourly[i] ?? 0) * 0.9)}`]) : []}
           foot={[
             ['전일 발전량', plant.yesterdayGenKwh == null ? '-' : `${nf(plant.yesterdayGenKwh)} kWh`],
             ['금일 발전시간', plant.todayGenHours == null ? '-' : `${plant.todayGenHours} 시간`],
@@ -501,19 +504,19 @@ export default function DashboardView() {
         {/* 월 발전량 */}
         <GenCard
           title="월 발전량" badge={demoBadge} color="var(--teal)" value={plant.monthlyGenKwh?.replace(' kWh', '') ?? '-'} unit="kWh"
-          chart={<MonthlyTrendChart trend={plant.monthlyTrend} />}
+          chart={demoEnabled ? <MonthlyTrendChart trend={plant.monthlyTrend} /> : null}
           tableHead={['일자', '금월(kWh)', '전월(kWh)']}
-          tableRows={[0, 4, 9, 14, 19].map((i) => [`${i + 1}일`, `${plant.monthlyTrend?.[i] ?? '-'}`, `${Math.round((plant.monthlyTrend?.[i] ?? 0) * 0.92)}`])}
-          foot={[['월 SMP 수익', plant.smpMonthly], ['누적 REC', plant.recAcc]]}
+          tableRows={demoEnabled ? [0, 4, 9, 14, 19].map((i) => [`${i + 1}일`, `${plant.monthlyTrend?.[i] ?? '-'}`, `${Math.round((plant.monthlyTrend?.[i] ?? 0) * 0.92)}`]) : []}
+          foot={[['월 SMP 수익', plant.smpMonthly ?? '-'], ['누적 REC', plant.recAcc ?? '-']]}
         />
 
         {/* 연 발전량 */}
         <GenCard
-          title="연 발전량" badge={demoBadge} color="var(--lime)" value={nf(yearlyTotal)} unit="kWh"
-          chart={<YearlyGenChart />}
+          title="연 발전량" badge={demoBadge} color="var(--lime)" value={demoEnabled ? nf(yearlyTotal) : '-'} unit="kWh"
+          chart={demoEnabled ? <YearlyGenChart /> : null}
           tableHead={['월별', '발전량(kWh)', '일평균시간']}
           tableRows={YEARLY_RECORDS.map((r) => [r.month, nf(r.genKwh), `${r.avgHours} h`])}
-          foot={[['금년 누적', `${nf(yearlyTotal)} kWh`], ['월 평균', `${nf(Math.round(yearlyTotal / YEARLY_RECORDS.length))} kWh`]]}
+          foot={demoEnabled ? [['금년 누적', `${nf(yearlyTotal)} kWh`], ['월 평균', `${nf(Math.round(yearlyTotal / YEARLY_RECORDS.length))} kWh`]] : [['금년 누적', '-'], ['월 평균', '-']]}
         />
 
         {/* RPS 예상 금액 */}
@@ -522,7 +525,7 @@ export default function DashboardView() {
             <span className="card-title"><Coins /> 예상 발전 금액 (RPS)</span>
             {isLive && (
               <span className={`badge ${priceSource === 'KPX 시세' ? 'badge-sync' : 'badge-neutral'}`} style={{ fontSize: 10.5 }}>
-                금일 실측 × {priceSource}
+                {price.weight != null && '금일 실측 × '}{priceSource}
               </span>
             )}
           </div>
@@ -550,19 +553,19 @@ export default function DashboardView() {
             <div>
               <div style={{ fontSize: 10.5, color: 'var(--text-3)', fontWeight: 700 }}>현물시장 종가</div>
               <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--terracotta)' }}>
-                {market.rec ? nf(Math.round(market.rec.price)) : market.loading ? '-' : nf(REC_MARKET.price)} <small style={{ fontSize: 11 }}>원/REC</small>
+                {market.rec ? nf(Math.round(market.rec.price)) : market.loading || !demoEnabled ? '-' : nf(REC_MARKET.price)} <small style={{ fontSize: 11 }}>원/REC</small>
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               {market.rec ? <ChangeText change={market.rec.change} pct={market.rec.pct} />
-                : market.loading ? <ChangeText change={null} />
+                : market.loading || !demoEnabled ? <ChangeText change={null} />
                   : <span className="text-emerald" style={{ fontWeight: 800, fontSize: 11.5 }}>▲ {nf(REC_MARKET.change)}원 ({REC_MARKET.pct})</span>}
               <div style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 700 }}>
-                거래량 {market.rec ? (market.rec.volume == null ? '-' : `${nf(market.rec.volume)} REC`) : market.loading ? '-' : REC_MARKET.volume}
+                거래량 {market.rec ? (market.rec.volume == null ? '-' : `${nf(market.rec.volume)} REC`) : market.loading || !demoEnabled ? '-' : REC_MARKET.volume}
               </div>
             </div>
           </div>
-          {market.loading && !market.rec ? <ChartPending /> : (
+          {!market.rec && !demoEnabled && !market.loading ? <p className="text-muted">시세 미제공</p> : market.loading && !market.rec ? <ChartPending /> : (
             <div className="chart-box" style={{ height: 140 }}><RecMarketChart series={market.rec?.series} /></div>
           )}
         </div>
@@ -584,19 +587,19 @@ export default function DashboardView() {
             <div>
               <div style={{ fontSize: 10.5, color: 'var(--text-3)', fontWeight: 700 }}>육지 SMP 단가</div>
               <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--terracotta)' }}>
-                {market.smp ? market.smp.price.toFixed(2) : market.loading ? '-' : SMP_MARKET.landPrice} <small style={{ fontSize: 11 }}>원/kWh</small>
+                {market.smp ? market.smp.price.toFixed(2) : market.loading || !demoEnabled ? '-' : SMP_MARKET.landPrice} <small style={{ fontSize: 11 }}>원/kWh</small>
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               {market.smp ? <ChangeText change={market.smp.change} pct={market.smp.pct} digits={2} basis="직전 시간 대비" />
-                : market.loading ? <ChangeText change={null} />
+                : market.loading || !demoEnabled ? <ChangeText change={null} />
                   : <span className="text-emerald" style={{ fontWeight: 800, fontSize: 11.5 }}>{SMP_MARKET.change}</span>}
               <div style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 700 }}>
-                제주 SMP {market.smp ? (market.smp.jeju == null ? '-' : `${market.smp.jeju.toFixed(2)}원`) : market.loading ? '-' : `${SMP_MARKET.jejuPrice}원`}
+                제주 SMP {market.smp ? (market.smp.jeju == null ? '-' : `${market.smp.jeju.toFixed(2)}원`) : market.loading || !demoEnabled ? '-' : `${SMP_MARKET.jejuPrice}원`}
               </div>
             </div>
           </div>
-          {market.loading && !market.smp ? <ChartPending /> : (
+          {!market.smp && !demoEnabled && !market.loading ? <p className="text-muted">시세 미제공</p> : market.loading && !market.smp ? <ChartPending /> : (
             <div className="chart-box" style={{ height: 140 }}><SmpMarketChart series={market.smp?.series} /></div>
           )}
         </div>

@@ -1,10 +1,14 @@
+import { ReviewQueue } from '../components/ReviewQueue'
+import { useWorkflowQuery } from '../components/WorkflowUI'
 import PagedList, { ListPagination } from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
+import { reportReviewStage, canOpenReportReview } from '../lib/permissions'
 import { useApp } from '../context/useApp'
-import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiReportArchive, apiArchivedReport, apiEvidencePreviewImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
+import { apiReportPlants, apiFarmingReport, apiGenerateFarmingReport, apiArchivedReport, apiEvidencePreviewImage, REPORT_ARCHIVE_PAGE_SIZE } from '../lib/api'
 import './ReportCenterView.css'
 import Download from './ReportDownload'
+import ReportArchiveFilter, { useReportArchive } from './ReportArchiveFilter'
 import ReportApproval from './ReportApproval'
 import { Link, useSearchParams } from 'react-router-dom'
 import FarmingWorkflow from '../components/FarmingWorkflow'
@@ -132,37 +136,42 @@ function ReportPreview({ query, onBusy, onGenerated }) {
   </section>
 }
 function Archive({ plantId, refresh, reviewMode }) {
-  const { hasPermission } = useApp()
-  const [reviewId, setReviewId] = useState('')
+  const { user, backendPlants } = useApp()
+  const [selected, setSelected] = useState(null)
   const [skip, setSkip] = useState(0)
-  const [reload, setReload] = useState(0)
-  const [state, setState] = useState({ loading: true })
+  const [filter, setFilter] = useState({ search: '', status: '', all: false })
+  const archive = useReportArchive(backendPlants, plantId, filter, skip, !selected, refresh)
+  const detail = useWorkflowQuery(signal => selected
+    ? apiArchivedReport(selected.plant_id, selected.report_id, signal).then(item => ({ items: [item], total: 1 }))
+    : null, [selected])
+  const state = selected ? detail : archive
+  const total = archive.data?.total
   useEffect(() => {
-    const controller = new AbortController()
-    setState({ loading: true })
-    const request = reviewId
-      ? apiArchivedReport(plantId, reviewId, controller.signal).then(item => ({ items: [item], total: 1 }))
-      : apiReportArchive(plantId, skip, controller.signal)
-    request.then((data) => {
-      if (!Array.isArray(data?.items) || !Number.isFinite(data.total)) throw new Error('보관 목록 응답 형식을 확인할 수 없습니다.')
-      if (controller.signal.aborted) return
-      if (!reviewId && skip > 0 && skip >= data.total) {
-        setSkip(Math.max(0, Math.ceil(data.total / REPORT_ARCHIVE_PAGE_SIZE) - 1) * REPORT_ARCHIVE_PAGE_SIZE)
-        return
-      }
-      setState({ data })
-    }).catch((e) => { if (!controller.signal.aborted) setState({ error: message(e) }) })
-    return () => controller.abort()
-  }, [plantId, skip, reviewId, reload, refresh])
+    if (!selected && Number.isInteger(total) && skip > 0 && skip >= total) {
+      setSkip(Math.max(0, Math.ceil(total / REPORT_ARCHIVE_PAGE_SIZE) - 1) * REPORT_ARCHIVE_PAGE_SIZE)
+    }
+  }, [selected, skip, total])
   return <section className="card" aria-label="보관된 PDF 보고서">
-    <div className="report-row"><h2 className="card-title">{reviewMode && hasPermission('report:approve') ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2>{reviewId && <button className="icon-btn" onClick={() => setReviewId('')}>전체 보관 목록 보기</button>}</div>
-    {reviewMode && hasPermission('report:approve') && <p className="workflow-next">각 파일의 승인 상태를 확인하고 <b>‘보고서 검토·서명’</b>을 누르세요. PDF 확인과 승인·반려 입력 화면이 열립니다.</p>}
-    <p className="text-muted">선택한 발전소의 전체 기간 보고서입니다. 생성된 PDF는 생성 당시 내용을 유지합니다.</p>
-    {state.loading ? <p role="status">보관 목록을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} retry={() => setReload((v) => v + 1)} /> : <>
-      {!state.data.items.length ? <p>보관된 보고서가 없습니다.</p> : <ul className="report-archives">{state.data.items.filter(r => !reviewId || r.report_id === reviewId).map((report) => <li key={report.report_id}>
-        <div><strong>{report.period}</strong><p className="report-copy">{archivedReportFilename(report)}</p><p className="text-muted">발행 {time(report.issued_at)}</p></div><Download report={report} /><ReportApproval reportId={report.report_id} report={report} open={reviewId === report.report_id} onOpenChange={open => setReviewId(open ? report.report_id : '')} />
-      </li>)}</ul>}
-      {!reviewId && <ListPagination label="보고서 보관함" total={state.data.total} size={REPORT_ARCHIVE_PAGE_SIZE}
+    <div className="report-row">
+      <h2 className="card-title">{reviewMode && canOpenReportReview(user) ? '검토할 PDF 보고서' : '보관된 PDF 보고서'}</h2>
+      {selected && <button className="icon-btn" onClick={() => setSelected(null)}>보고서 목록으로</button>}
+    </div>
+    {reviewMode && canOpenReportReview(user) && <p className="workflow-next">보고서를 열어 원문과 검토 이력을 확인하세요.</p>}
+    {!selected && <ReportArchiveFilter filter={filter} archive={archive} multiplePlants={backendPlants.length > 1}
+      onChange={next => { setSkip(0); setFilter(next) }} />}
+    {state.loading ? <p role="status">보관 목록을 불러오는 중입니다.</p> : state.error ? <ErrorBox error={state.error} retry={state.reload} /> : state.data && <>
+      {state.data.total == null ? null : !state.data.items.length ? <p>{filter.search || filter.status ? '검색 결과가 없습니다.' : '보관된 보고서가 없습니다.'}</p> :
+        <ul className="report-archives">{state.data.items.map(report => <li key={report.report_id}>
+          <div>
+            <strong>{backendPlants.find(plant => plant.id === report.plant_id)?.name} · {report.period}</strong>
+            <p className="report-copy">{archivedReportFilename(report)}</p>
+            <p className="text-muted">발행 {time(report.issued_at)}</p>
+          </div>
+          <Download report={report} />
+          <ReportApproval reportId={report.report_id} report={report} open={!!selected}
+            onOpenChange={open => setSelected(open ? report : null)} />
+        </li>)}</ul>}
+      {!selected && <ListPagination label="보고서 보관함" total={state.data.total} size={REPORT_ARCHIVE_PAGE_SIZE}
         page={skip / REPORT_ARCHIVE_PAGE_SIZE + 1} onPageChange={n => setSkip((n - 1) * REPORT_ARCHIVE_PAGE_SIZE)} />}
     </>}
   </section>
@@ -218,11 +227,15 @@ function Workspace({ initialPlantId, initialFrom, initialTo, planId, reviewMode 
   </>
 }
 export default function ReportCenterView() {
-  const { user, plantId, hasPermission } = useApp()
+  const { user, plantId } = useApp()
   const [params] = useSearchParams()
-  const reviewMode = params.get('review') === '1' || (hasPermission('report:approve') && !params.has('from') && !params.has('to'))
+  const queue = params.get('queue')
+  if (queue === 'pending_review' || queue === 'pending_final_approval') return <ReviewQueue filter={queue} />
+  const stage = reportReviewStage(user)
+  const reviewMode = params.get('review') === '1' || (canOpenReportReview(user) && !params.has('from') && !params.has('to'))
+  const reviewTitle = stage === 'final' ? '보고서 최종 승인' : canOpenReportReview(user) ? '보고서 검토·서명' : '보고서 보관함'
   return <div className="view stack report-center">
-    <div><div className="view-title"><FileCheck2 size={20} /> {reviewMode ? hasPermission('report:approve') ? '보고서 검토·서명' : '보고서 보관함' : '영농이행 리포트 센터'}</div><div className="view-sub">{reviewMode ? '보관된 PDF의 원문과 검토·서명 기록을 확인합니다.' : '발전소별 계획·평가·활동 증빙을 조회하고 PDF 보고서를 생성합니다.'}</div></div>
+    <div><div className="view-title"><FileCheck2 size={20} /> {reviewMode ? reviewTitle : '영농이행 리포트 센터'}</div><div className="view-sub">{reviewMode ? '보관된 PDF의 원문과 검토·서명 기록을 확인합니다.' : '발전소별 계획·평가·활동 증빙을 조회하고 PDF 보고서를 생성합니다.'}</div></div>
     {user?.source === 'api' ? <Workspace key={`${user.email}:${params}`} initialPlantId={params.get('plant') || plantId} initialFrom={params.get('from')} initialTo={params.get('to')} planId={params.get('plan')} reviewMode={reviewMode} /> : <div className="card">실제 계정으로 로그인하면 담당 발전소의 보고서를 조회할 수 있습니다.</div>}
   </div>
 }

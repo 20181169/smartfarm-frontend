@@ -1,3 +1,5 @@
+import { demoEnabled } from '../lib/demoMode.js'
+
 /* ==========================================================================
    AI 영농이행 행정 관제 데이터 (Agri-PV Compliance Dataset)
    - 통합 버전(dongyang_solar_integrated)의 AGRI_ADMIN_DATA 포팅.
@@ -5,7 +7,7 @@
      CCTV 관련 엔드포인트가 없어 실연동 대상이 아닙니다.
    ========================================================================== */
 
-export const AGRI_ADMIN_DATA = {
+export const AGRI_ADMIN_DATA = demoEnabled ? {
   summary: {
     totalSites: 5,
     normalSites: 3,
@@ -353,7 +355,7 @@ export const AGRI_ADMIN_DATA = {
     { id: '12141', name: '[12141] [횡성] 청정영농형1호 (500kW)', crop: '사과 / 인삼', events: '35건', area: '90%', result: '정상 이행', badge: 'badge-success' },
     { id: '12142', name: '[12142] [춘천] 소양강 영농 (150kW)', crop: '블루베리 / 고추', events: '22건', area: '93%', result: '정상 이행', badge: 'badge-success' },
   ],
-}
+} : { summary: {}, sites: {}, priorityWatchlist: [], recentReports: [], inspectionTargets: [] }
 
 // 통합 버전 badge 클래스 → 이 앱의 badge 클래스 매핑
 export function complianceBadge(cls) {

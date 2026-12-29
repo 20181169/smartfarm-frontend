@@ -1,3 +1,4 @@
+import { demoEnabled } from '../lib/demoMode'
 import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
 import { AlertTriangle, Download, Wifi, WifiOff } from 'lucide-react'
@@ -60,6 +61,8 @@ export default function ErrorsView() {
 
   const isReal = state === 'ok'
   const logs = isReal ? realLogs : ERROR_LOGS
+  const offlineLabel = demoEnabled ? (state === 'error' ? '데모 (조회 실패)' : '데모 데이터')
+    : state === 'error' ? '조회 실패' : '조회 중'
 
   const warnCount = logs.filter((l) => l.status === 'warning').length
   const resCount = logs.filter((l) => l.status === 'resolved').length
@@ -85,7 +88,7 @@ export default function ErrorsView() {
               <span className="badge badge-active" style={{ marginLeft: 8 }}><Wifi size={13} /> 백엔드 실시간</span>
             ) : (
               <span className="badge badge-neutral" style={{ marginLeft: 8 }}>
-                <WifiOff size={13} /> {state === 'error' ? '데모 (조회 실패)' : '데모 데이터'}
+                <WifiOff size={13} /> {offlineLabel}
               </span>
             )}
           </span>

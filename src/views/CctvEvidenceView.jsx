@@ -1,8 +1,9 @@
+import { demoEnabled } from '../lib/demoMode'
 import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { ScanLine, Upload, Play, Square, Download, Tractor, Users, Camera, Film } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { apiGetPlants, apiVisionCameras, apiDetectTractor } from '../lib/api'
+import { apiAssessmentPlants, apiVisionCameras, apiDetectTractor } from '../lib/api'
 import './CctvEvidenceView.css'
 import { canReviewVision, canRunVision } from '../lib/uiPolicy'
 import VisionHistory from './VisionHistory'
@@ -13,11 +14,11 @@ import { apiFarmingPlan } from '../lib/api'
 import { CameraNav } from '../components/CameraWorkflow'
 
 // 테스트용 샘플 영상(public/samples) — Pexels 무료 영상 8349494(트랙터 건초 작업)를 1280x720·15fps VP8 로 줄인 것
-const SAMPLE = {
+const SAMPLE = demoEnabled ? {
   url: `${import.meta.env.BASE_URL}samples/tractor-field.webm`,
   name: '샘플 영상 · 트랙터 들판 작업',
   credit: 'Pexels 무료 영상(8349494)을 테스트용으로 줄인 영상 · 1280×720 · 32초',
-}
+} : null
 
 const LABELS = { tractor: '트랙터', person: '사람', car: '승용차', truck: '트럭', bus: '버스', excavator: '굴착기' }
 const COLORS = { tractor: '#34d399', person: '#38bdf8', car: '#fbbf24', truck: '#fb923c', bus: '#c084fc', excavator: '#fb7185' }
@@ -100,8 +101,8 @@ export default function CctvEvidenceView() {
   useEffect(() => {
     let alive = true
     stop(); setPlants([]); setPlantId(''); setLatestResult(null); setSelectedResult(null); setHistory([])
-    if (authenticated) apiGetPlants().then(data => {
-      if (alive) { setPlants(data.items || []); setPlantId(data.items?.some(p => p.plant_id === requestedPlantId) ? requestedPlantId : data.items?.[0]?.plant_id || '') }
+    if (authenticated) apiAssessmentPlants().then(items => {
+      if (alive) { setPlants(items); setPlantId(items.some(p => p.plant_id === requestedPlantId) ? requestedPlantId : items[0]?.plant_id || '') }
     }).catch(e => { if (alive) setError(e.message) })
     return () => { alive = false; controller.current?.abort(); sequence.current += 1 }
   }, [authenticated, user?.email, requestedPlantId])
@@ -254,13 +255,13 @@ export default function CctvEvidenceView() {
         {mode === 'file' ? <>
           <div className="tractor-source-row">
             <label className="tractor-upload"><Upload size={18} /><span>{media && !media.sample ? media.name : '동영상 또는 이미지 파일 선택'}</span><input aria-label="CCTV 파일 선택" type="file" accept="video/*,image/*" onChange={selectFile} /></label>
-            <button type="button" className={`tractor-sample-btn ${media?.sample ? 'selected' : ''}`} disabled={busy || running} onClick={loadSample} aria-label="샘플 영상 불러오기" title={SAMPLE.credit}>
+            {SAMPLE && <button type="button" className={`tractor-sample-btn ${media?.sample ? 'selected' : ''}`} disabled={busy || running} onClick={loadSample} aria-label="샘플 영상 불러오기" title={SAMPLE.credit}>
               <Film size={16} /> 샘플 영상
-            </button>
+            </button>}
           </div>
           {media ? media.type === 'video' ? <video className="tractor-media" ref={video} src={media.url} controls playsInline onLoadedData={() => setReady(true)} onError={() => { setReady(false); stop(); setError(media.sample ? '샘플 영상을 불러오지 못했습니다(WebM 재생이 안 되는 브라우저일 수 있습니다).' : '이 브라우저에서 재생할 수 없는 영상입니다. MP4(H.264)로 변환하세요.') }} />
             : <img className="tractor-media" src={media.url} alt="분석할 CCTV 이미지" onLoad={() => setReady(true)} onError={() => { setReady(false); setError('이미지를 열 수 없습니다.') }} />
-            : <div className="tractor-empty"><Upload size={44} /><strong>분석할 영상을 준비하세요</strong><span>영상은 브라우저에서 재생하고 선택한 프레임만 분석 서버로 전송합니다. 파일이 없으면 '샘플 영상'으로 바로 시험해 볼 수 있습니다.</span></div>}
+            : <div className="tractor-empty"><Upload size={44} /><strong>분석할 영상을 준비하세요</strong><span>영상은 브라우저에서 재생하고 선택한 프레임만 분석 서버로 전송합니다. {SAMPLE && "파일이 없으면 '샘플 영상'으로 바로 시험해 볼 수 있습니다."}</span></div>}
           {media?.sample && <div className="tractor-sample-credit">{SAMPLE.credit}</div>}
         </> : <>
           <select aria-label="CCTV 카메라" className="plant-select" value={cameraId} onChange={e => resetSource(() => setCameraId(e.target.value))}>

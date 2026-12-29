@@ -109,9 +109,9 @@ export function workflowPath(path, context = {}) {
 }
 export const archivedReportTitle = report => report.title?.trim() || report.report_title?.trim() || '영농이행 점검 보고서'
 
-export function archivedReportFilename(report, includeApproval = false) {
+export function archivedReportFilename(report) {
   const title = archivedReportTitle(report).replace(/\.pdf$/i, '')
   const period = report.period?.trim().replace(/\s*~\s*/g, '~')
   const name = [title, period].filter(Boolean).join('_').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-  return name + (includeApproval ? '-승인기록.pdf' : '.pdf')
+  return name + '.pdf'
 }

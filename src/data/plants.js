@@ -1,8 +1,10 @@
+import { demoEnabled } from '../lib/demoMode.js'
+
 /* ==========================================================================
    동양연합 영농형 태양광 - 5개 발전소 데이터셋 (원본 RASSI_DATA 포팅)
    ========================================================================== */
 
-export const PLANTS = {
+export const PLANTS = demoEnabled ? {
   '12139': {
     id: '12139',
     name: '[원주] 온누리3,4 (200kW)',
@@ -279,19 +281,19 @@ export const PLANTS = {
     location: '강원도 춘천시 신북읍',
     inverterModel: 'Hyundai HPC-060HL-D1-OU (3대)',
   },
-}
+} : {}
 
 export const PLANT_IDS = Object.keys(PLANTS)
-export const DEFAULT_PLANT_ID = '12139'
+export const DEFAULT_PLANT_ID = demoEnabled ? '12139' : ''
 
 // 발전소별 좌표 (실시간 날씨 조회용)
-export const PLANT_COORDS = {
+export const PLANT_COORDS = demoEnabled ? {
   '12138': { name: '원주', lat: 37.3422, lon: 127.9201 },
   '12139': { name: '원주', lat: 37.3422, lon: 127.9201 },
   '12140': { name: '원주', lat: 37.3422, lon: 127.9201 },
   '12141': { name: '횡성', lat: 37.4917, lon: 127.9846 },
   '12142': { name: '춘천', lat: 37.8813, lon: 127.7298 },
-}
+} : {}
 
 export function getPlant(id) {
   return PLANTS[id] || PLANTS[DEFAULT_PLANT_ID]

@@ -1,18 +1,32 @@
 import { planActivityIssues } from './workflow.js'
 
-// Plan-bound decisions use the exact version the reviewer saw. The server writes
-// the decision, history and match together; a stale version must be reviewed again.
-export async function reviewPlanActivity(activity, status, comment, review) {
-  if (!activity.plan_id || !activity.updated_at) throw new Error('일지의 제출 계획과 수정 시각을 다시 조회해 주세요.')
+export function canConfirmActivity(activity, hasPermission) {
+  return activity?.status === 'draft' && !!activity.updated_at &&
+    Array.isArray(activity.evidence) && activity.evidence.length > 0 &&
+    activity.evidence.every(photo => photo.analysis_id) &&
+    (activity.evidence_count == null || activity.evidence_count === activity.evidence.length) &&
+    hasPermission('vision:read') && (!activity.plan_id || hasPermission('farming_match:update'))
+}
+
+export async function reviewActivity(activity, status, comment, review, hasPermission) {
+  if (!hasPermission('farming_activity:review') || !activity?.event_id || activity.status !== 'draft' || !activity.updated_at) {
+    throw new Error('검토 권한과 제출 기록의 최신 상태를 확인해 주세요.')
+  }
+  const reason = comment.trim()
+  if (!['confirmed', 'cancelled'].includes(status) || (status === 'cancelled' && !reason) || reason.length > 2000) {
+    throw new Error('검토 결과와 반려 사유를 확인해 주세요.')
+  }
+  if (status === 'confirmed' && !canConfirmActivity(activity, hasPermission)) {
+    throw new Error('제출 사진과 검토 권한을 확인해 주세요.')
+  }
   try {
-    await review(activity.event_id, { status, expected_updated_at: activity.updated_at, comment: comment.trim() || null })
+    await review(activity.event_id, { status, expected_updated_at: activity.updated_at, comment: reason || null })
   } catch (error) {
     if (error.status !== 409) throw error
     const conflict = new Error(error.message + ' · 최신 일지와 증빙을 확인한 뒤 검토 결과를 다시 선택해 주세요.')
     conflict.status = 409
     throw conflict
   }
-  return { linked: status === 'confirmed', planId: activity.plan_id }
 }
 
 // Legacy endpoints commit separately. Re-read uncertain writes instead of blindly

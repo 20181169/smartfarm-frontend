@@ -1,3 +1,4 @@
+import { demoEnabled } from '../lib/demoMode'
 import PagedList from '../components/PagedList'
 import { useState, useEffect, useCallback } from 'react'
 import { BarChart3, Wifi, WifiOff } from 'lucide-react'
@@ -188,14 +189,14 @@ export default function ComparisonView() {
           selectPlant={selectPlant}
           canSwitchPlant={canSwitchPlant}
         />
-      ) : (
+      ) : demoEnabled ? (
         <MockCompare
           plantId={plantId}
           selectPlant={selectPlant}
           canSwitchPlant={canSwitchPlant}
           note={state === 'idle' ? '데모 데이터 (로그인 시 실비교)' : state === 'error' ? '데모 데이터 (백엔드 조회 실패)' : ''}
         />
-      )}
+      ) : state === 'ok' ? <p role="status">비교 가능한 발전소가 없습니다.</p> : null}
     </div>
   )
 }

@@ -10,13 +10,13 @@ export const recWon = (kwh, price = RPS_PRICE) => (kwh / 1000) * price.rec * pri
 
 // 발전 효율 (%) = 현재출력 / 설비용량. 현재출력을 알 수 없으면(통신 두절 등) '-'
 export function efficiency(plant) {
-  if (plant.currentPowerKw == null) return '-'
+  if (plant.currentPowerKw == null || !plant.capacityKw) return '-'
   return ((plant.currentPowerKw / plant.capacityKw) * 100).toFixed(1)
 }
 
 // 목표 대비 발전 비율 (%). 금일 발전량을 알 수 없으면 '-'
 export function genRatio(plant) {
-  if (plant.todayGenKwh == null) return '-'
+  if (plant.todayGenKwh == null || !plant.targetGenKwh) return '-'
   return ((plant.todayGenKwh / plant.targetGenKwh) * 100).toFixed(1)
 }
 

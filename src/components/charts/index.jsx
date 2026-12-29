@@ -180,3 +180,17 @@ export function MpptLogChart() {
   }
   return <Line data={data} options={options} />
 }
+
+export function PowerHistoryChart({ rows }) {
+  const axis = useAxis()
+  const data = {
+    labels: rows.map(row => new Date(row.measuredAt).toLocaleTimeString('ko-KR', {
+      timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit',
+    })),
+    datasets: [{
+      label: '인버터 출력 (kW)', data: rows.map(row => row.powerKw),
+      borderColor: '#3d5a47', borderWidth: 2, pointRadius: 2,
+    }],
+  }
+  return <Line data={data} options={baseOpts(axis)} role="img" aria-label="최근 1시간 인버터 출력 그래프" />
+}

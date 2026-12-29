@@ -1,16 +1,17 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { PLANTS, DEFAULT_PLANT_ID, getPlant } from '../data/plants'
 import { fetchWeather } from '../lib/weather'
 import { smpWon, recWon } from '../lib/format'
 import { RPS_PRICE } from '../data/market'
 import { hasKpxKey, loadMarket, peekMarket, smpNow, recSummary } from '../lib/kpx'
 import {
-  apiLogin, apiGetMe, apiGetPlants, apiPlantLive, apiGetDevices, mapPlant, setToken, getToken,
+  apiLogin, apiGetMe, apiAssessmentPlants, resetApiSession, requireLogin, requiresLogin, apiPlantLive, apiGetDevices, mapPlant, setToken, getToken,
   AUTH_EXPIRED_EVENT,
 } from '../lib/api'
 import { menuRoleOf } from '../lib/roles'
 import { currentUser, hasPermission as userHasPermission } from '../lib/permissions'
 import { canViewDemoData } from '../lib/uiPolicy'
+import { demoEnabled } from '../lib/demoMode'
 import { apiGetRegions } from '../lib/api'
 import { AppContext } from './useApp'
 
@@ -25,7 +26,7 @@ const MOCK_LIST = Object.values(PLANTS)
 // 백엔드 실발전소를 대시보드에 띄울 때 쓰는 표시용 템플릿.
 // 시세/이력/작물 등 백엔드 미제공 필드는 데모값으로 스캐폴딩하고,
 // 식별정보·실시간 계측만 실데이터로 덮어쓴다.
-const TEMPLATE = PLANTS[DEFAULT_PLANT_ID]
+const TEMPLATE = demoEnabled ? PLANTS[DEFAULT_PLANT_ID] : {}
 
 // mapPlant 결과(백엔드 발전소) → 대시보드 표시용 plant 객체.
 function toDisplayPlant(bp) {
@@ -37,7 +38,7 @@ function toDisplayPlant(bp) {
     shortName: bp.name,
     capacityKw,
     // 목표 발전량은 템플릿(200kW)의 용량 대비 목표시간을 이 발전소 용량으로 환산
-    targetGenKwh: Math.round((TEMPLATE.targetGenKwh / TEMPLATE.capacityKw) * capacityKw),
+    targetGenKwh: demoEnabled ? Math.round((TEMPLATE.targetGenKwh / TEMPLATE.capacityKw) * capacityKw) : null,
     // 사업주·안전관리자·시공사는 백엔드 발전소 정보(미등록이면 null → '-'). 템플릿(다른 발전소) 정보는 쓰지 않는다.
     // 인버터 모델은 장비 목록(/devices)에서 따로 채운다.
     owner: bp.ownerName ?? null,
@@ -57,6 +58,12 @@ function toDisplayPlant(bp) {
 export function AppProvider({ children }) {
   const [plantId, setPlantId] = useState(DEFAULT_PLANT_ID)
   const [user, setUser] = useState(null)
+  const [restoringSession, setRestoringSession] = useState(() => !!getToken())
+  const [plantStatus, setPlantStatus] = useState('idle')
+  const [sessionExpired, setSessionExpired] = useState(() => requiresLogin())
+  const account = useRef(null)
+  const pendingLogin = useRef(null)
+  const plantRequest = useRef(null)
   // The redesigned application uses one white theme, including restored sessions.
   const theme = 'light'
   const [meteo, setMeteo] = useState(null) // Open-Meteo 실시간 날씨(폴백용)
@@ -74,15 +81,10 @@ export function AppProvider({ children }) {
     () => user?.source === 'api' ? backendDisplay : MOCK_LIST,
     [user?.source, backendDisplay]
   )
-  // id → plant 사전 (목 + 백엔드 모두 포함 → 어느 쪽이든 선택 가능)
-  const catalog = useMemo(() => {
-    const m = {}
-    for (const p of MOCK_LIST) m[p.id] = p
-    for (const p of backendDisplay) m[p.id] = p
-    return m
-  }, [backendDisplay])
-
-  const basePlant = useMemo(() => catalog[plantId] || getPlant(plantId), [catalog, plantId])
+  const basePlant = useMemo(() => {
+    if (user?.source === 'api') return backendDisplay.find(p => p.id === plantId)
+    return getPlant(plantId)
+  }, [backendDisplay, plantId, user?.source])
   const isBackendPlant = !!basePlant?._backend
 
   // 전력거래소 SMP·REC 시세(공공데이터포털 직접 호출). 30분마다 다시 읽고(응답은 kpx.js 가 캐시),
@@ -131,45 +133,90 @@ export function AppProvider({ children }) {
     }
   }, [theme])
 
-  // 백엔드 실발전소 목록 조회
-  const refreshBackend = useCallback(async () => {
-    const token = getToken()
-    try {
-      const data = await apiGetPlants()
-      if (token !== getToken()) return
-      const items = data?.items || []
-      setBackendPlants(items.map(mapPlant))
-      setConnected(items.length > 0)
-      // 현재 선택이 서버의 허용 목록에 없으면 첫 허용 발전소로 전환한다.
-      if (items.length) {
-        const firstId = items[0].plant_id
-        setPlantId((prev) => items.some((p) => p.plant_id === prev) ? prev : firstId)
-      }
-    } catch {
-      if (token !== getToken()) return
-      setConnected(false)
-      setBackendPlants([])
-    }
+  const clearAccount = useCallback(() => {
+    pendingLogin.current?.abort()
+    account.current?.abort()
+    plantRequest.current?.abort()
+    account.current = null
+    resetApiSession()
+    setUser(null)
+    setBackendPlants([])
+    setConnected(false)
+    setLive(null)
+    setDevices(null)
+    setMeteo(null)
+    setLiveState('idle')
+    setPlantStatus('idle')
+    setPlantId(DEFAULT_PLANT_ID)
+    setRestoringSession(false)
+    setSessionExpired(false)
   }, [])
 
-  // 저장된 JWT 로 세션 복원 + 백엔드 데이터 로드
-  useEffect(() => {
-    const token = getToken()
-    if (!token) return
-    let alive = true
-    apiGetMe()
-      .then(async (me) => {
-        if (!alive || token !== getToken()) return
-        if (me) {
-          if (alive) setUser(currentUser(me))
-        }
-        refreshBackend()
-      })
-      .catch(() => { if (alive && token === getToken()) setToken(null) })
-    return () => {
-      alive = false
+  const refreshBackend = useCallback(async () => {
+    if (!account.current || !userHasPermission(user, 'plant:read')) return
+    plantRequest.current?.abort()
+    plantRequest.current = new AbortController()
+    const { signal } = plantRequest.current
+    setPlantStatus('loading')
+    try {
+      const items = await apiAssessmentPlants(signal)
+      if (signal.aborted) return
+      setBackendPlants(items.map(mapPlant))
+      setConnected(items.length > 0)
+      setPlantId(prev => items.some(p => p.plant_id === prev) ? prev : items[0]?.plant_id || '')
+      setPlantStatus('ok')
+    } catch {
+      if (signal.aborted) return
+      setConnected(false)
+      setBackendPlants([])
+      setPlantId('')
+      setPlantStatus('error')
     }
-  }, [refreshBackend])
+  }, [user])
+
+  useEffect(() => { refreshBackend() }, [refreshBackend])
+
+  const loadAccount = useCallback(async () => {
+    const controller = new AbortController()
+    account.current = controller
+    const token = getToken()
+    try {
+      const me = await apiGetMe(controller.signal)
+      controller.signal.throwIfAborted()
+      const current = currentUser(me)
+      setRestoringSession(false)
+      setUser(current)
+      setSessionExpired(false)
+      return current
+    } catch (error) {
+      if (controller.signal.aborted) throw controller.signal.reason
+      if (token === getToken()) setToken(null)
+      clearAccount()
+      throw error
+    }
+  }, [clearAccount])
+
+  useEffect(() => {
+    if (getToken()) {
+      loadAccount().catch(error => {
+        if (error.name !== 'AbortError' && !getToken()) setSessionExpired(true)
+      })
+    }
+    const syncAccount = event => {
+      if (event.storageArea !== localStorage || (event.key !== 'dongyang_token' && event.key !== null)) return
+      // 다른 탭의 계정 변경은 현재 탭의 로그인으로 간주하지 않는다.
+      requireLogin()
+      clearAccount()
+      setSessionExpired(true)
+    }
+    window.addEventListener('storage', syncAccount)
+    return () => {
+      account.current?.abort()
+      plantRequest.current?.abort()
+      pendingLogin.current?.abort()
+      window.removeEventListener('storage', syncAccount)
+    }
+  }, [clearAccount, loadAccount])
 
   // 선택 발전소 실시간 현황 (연결 + 백엔드 발전소일 때만, 30초 주기)
   useEffect(() => {
@@ -222,7 +269,7 @@ export function AppProvider({ children }) {
   const noCoords = isBackendPlant && (plantLat == null || plantLng == null)
   const forecastAt = isBackendPlant && !noCoords ? { lat: plantLat, lng: plantLng } : null
   useEffect(() => {
-    if (noCoords) {
+    if (noCoords || !basePlant || restoringSession) {
       setMeteo(null)
       return undefined
     }
@@ -239,7 +286,7 @@ export function AppProvider({ children }) {
       alive = false
       clearInterval(t)
     }
-  }, [plantId, plantLat, plantLng, noCoords])
+  }, [plantId, plantLat, plantLng, noCoords, basePlant, restoringSession])
 
   // 실시간 계측(MRT 정규화 텔레메트리)을 발전소 객체에 병합 → 뷰는 그대로 실데이터 표시.
   // 백엔드가 주는 값은 0이어도 그대로 노출하고(실측), 미제공 값(PEAK·인버터 온도·시세·이력)은
@@ -300,7 +347,7 @@ export function AppProvider({ children }) {
       yesterdayGenKwh: null, // 발전 이력 API 없음
       // 대시보드 표기 단가(SMP + REC×가중치)와 같은 식 — KPX 시세가 있으면 시세, 없으면 데모 단가
       // 시세를 불러오는 중이면 데모 단가로 잠깐 계산하지 않고 '-'
-      todayRevenueMan: genLive && !market.loading ? +((smpWon(gen, market.price) + recWon(gen, market.price)) / 10000).toFixed(1) : null,
+      todayRevenueMan: genLive && !market.loading && market.price.smp != null && market.price.rec != null && market.price.weight != null ? +((smpWon(gen, market.price) + recWon(gen, market.price)) / 10000).toFixed(1) : null,
       co2ReducedTon: genLive ? +((gen * 0.48) / 1000).toFixed(2) : null,
       acPower: withUnit(live.currentPowerKw, 'kW'),
       dcPower: withUnit(live.dcPowerKw, 'kW'),
@@ -394,32 +441,32 @@ export function AppProvider({ children }) {
     [plantList]
   )
 
-  const login = useCallback((u) => setUser(u), [])
-
-  const apiSignIn = useCallback(
-    async (email, password) => {
-      await apiLogin(email, password)
-      const me = await apiGetMe()
-      const u = currentUser(me)
-      setUser(u)
-      await refreshBackend()
-      return u
-    },
-    [refreshBackend]
-  )
-
   const logout = useCallback(() => {
-    setToken(null)
-    setUser(null)
-    setConnected(false)
-    setBackendPlants([])
-    setLive(null)
-    setLiveState('idle')
-    setPlantId(DEFAULT_PLANT_ID)
-  }, [])
+    if (!requiresLogin()) setToken(null)
+    clearAccount()
+  }, [clearAccount])
+
+  const login = useCallback(u => {
+    logout()
+    setUser(u)
+  }, [logout])
+
+  const apiSignIn = useCallback(async (email, password) => {
+    pendingLogin.current?.abort()
+    const controller = new AbortController()
+    pendingLogin.current = controller
+    try {
+      await apiLogin(email, password, controller.signal)
+      controller.signal.throwIfAborted()
+      pendingLogin.current = null
+      clearAccount()
+      return await loadAccount()
+    } finally {
+      if (pendingLogin.current === controller) pendingLogin.current = null
+    }
+  }, [clearAccount, loadAccount])
 
   // 사용 중 로그인 만료(API 401) → 로그아웃하고 재로그인 안내. 안내 없이 데모 화면으로 바뀌지 않게 한다.
-  const [sessionExpired, setSessionExpired] = useState(false)
   useEffect(() => {
     const onExpired = () => {
       logout()
@@ -430,30 +477,6 @@ export function AppProvider({ children }) {
   }, [logout])
   const clearSessionExpired = useCallback(() => setSessionExpired(false), [])
 
-  // Other tabs share the token. Clear the previous identity immediately while
-  // restoring the new account so its permissions never remain on the old header.
-  useEffect(() => {
-    let generation = 0, alive = true
-    const syncAccount = async event => {
-      if (event.storageArea !== localStorage || (event.key !== 'dongyang_token' && event.key !== null)) return
-      const version = ++generation, token = getToken()
-      setUser(null); setBackendPlants([]); setConnected(false); setLive(null); setDevices(null); setLiveState('idle'); setPlantId(DEFAULT_PLANT_ID)
-      if (!token) return
-      try {
-        const [me, data] = await Promise.all([apiGetMe(), apiGetPlants()])
-        if (!alive || version !== generation || token !== getToken()) return
-        setUser(currentUser(me)); setSessionExpired(false)
-        const items = data?.items || []
-        setBackendPlants(items.map(mapPlant)); setConnected(items.length > 0)
-        if (items.length) setPlantId(items[0].plant_id)
-      } catch {
-        if (alive && version === generation && token === getToken()) setSessionExpired(true)
-      }
-    }
-    window.addEventListener('storage', syncAccount)
-    return () => { alive = false; window.removeEventListener('storage', syncAccount) }
-  }, [])
-
   // 역할 메뉴 그룹: admin(시스템 관리자) | official(지자체 감독관) | owner(발전사업자)
   const menuRole = menuRoleOf(user)
   const hasPermission = useCallback((code) => userHasPermission(user, code), [user])
@@ -462,17 +485,19 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const abort = new AbortController()
     setDemoRegions(null)
-    if (user?.roleCode === 'PROVINCE_ADMIN' && userHasPermission(user, 'region:read')) {
+    if (demoEnabled && user?.roleCode === 'PROVINCE_ADMIN' && userHasPermission(user, 'region:read')) {
       apiGetRegions(abort.signal).then(data => {
         if (!abort.signal.aborted) setDemoRegions({ user, items: data.items || [] })
       }).catch(() => {}) // Failed scope lookup never enables demo data.
     }
     return () => abort.abort()
   }, [user])
-  const canViewDemo = canViewDemoData(user, demoRegions?.user === user ? demoRegions.items : [])
+  const canViewDemo = demoEnabled && canViewDemoData(user, demoRegions?.user === user ? demoRegions.items : [])
 
   const value = {
     canViewDemo,
+    restoringSession,
+    plantStatus,
     plantId,
     plant,
     plantList,

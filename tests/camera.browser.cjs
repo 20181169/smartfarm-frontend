@@ -206,7 +206,12 @@ const dummyUrl = 'rtsp://fixture:fake-password@camera/main?token=fake-secret'
       assert.equal(query.status, 'candidate')
       assert.equal(query.label, 'tractor')
       await p.getByRole('button', { name: '결과 확인', exact: true }).click()
-      {
+      if (role === 'INSPECTOR') {
+        await p.getByRole('region', { name: '저장된 분석 상세' }).getByText('카메라 촬영 · 카메라 ID: c1').waitFor()
+        assert.equal(await p.getByLabel('영상 검토 결과').count(), 0)
+        assert.equal(await p.getByRole('button', { name: '검토 결과 저장' }).count(), 0)
+        assert.deepEqual(s.writes, [])
+      } else {
         await p.getByLabel('영상 검토 결과', { exact: true }).selectOption('confirmed')
         await p.getByLabel('영상 검토 의견', { exact: true }).fill('자동 촬영 증빙 확인')
         await p.getByRole('button', { name: '검토 결과 저장', exact: true }).click()

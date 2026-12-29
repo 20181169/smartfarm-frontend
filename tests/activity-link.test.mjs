@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmActivityAndLink } from '../src/lib/activityReview.js'
+import { confirmActivityAndLink, reviewActivity } from '../src/lib/activityReview.js'
 import { planActivityIssues, planPeriod, workflowDate } from '../src/lib/workflow.js'
 
 const plan = { plan_id: 'p', plant_id: 'plant', status: 'scheduled', activity_type: 'machinery_work', planned_start_date: '2026-11-01', planned_end_date: '2026-11-01' }
@@ -65,4 +65,32 @@ test('date matching uses Korea calendar days and reports type mismatch', () => {
   assert.match(planActivityIssues(plan, { ...fixture().activity, activity_type: 'sowing' })[0], /작업 유형/)
   assert.deepEqual(planPeriod('week', '2026-11-01'), { start: '2026-10-26', end: '2026-11-01' })
   assert.deepEqual(planPeriod('month', '2026-02-20'), { start: '2026-02-01', end: '2026-02-28' })
+})
+
+test('whole-activity review sends one versioned request and never writes a separate match', async () => {
+  const requests = []
+  const permission = code => ['farming_activity:review','vision:read','farming_match:update'].includes(code)
+  const activity = { ...fixture().activity, plan_id: 'p', updated_at: '2026-11-01T00:00:00.123456Z',
+    evidence: [{ analysis_id: 'photo', vision_status: 'candidate' }] }
+  const send = async (id, body) => requests.push({ id, body })
+  await reviewActivity(activity, 'confirmed', ' 확인 ', send, permission)
+  assert.deepEqual(requests, [{ id: 'event', body: { status: 'confirmed', expected_updated_at: activity.updated_at, comment: '확인' } }])
+  await assert.rejects(reviewActivity(activity, 'cancelled', '  ', send, permission))
+  await assert.rejects(reviewActivity({ ...activity, evidence: [] }, 'confirmed', '', send, permission))
+  await assert.rejects(reviewActivity({ ...activity, updated_at: null }, 'confirmed', '', send, permission))
+  await assert.rejects(reviewActivity(activity, 'confirmed', '', send, () => false))
+  for (const status of ['confirmed', 'cancelled', 'unknown']) {
+    await assert.rejects(reviewActivity({ ...activity, status }, 'confirmed', '', send, permission))
+  }
+  assert.equal(requests.length, 1)
+})
+
+test('a stale activity requires manual review and is never retried', async () => {
+  let calls = 0
+  const activity = { ...fixture().activity, updated_at: '2026-11-01T00:00:00Z', evidence: [{ analysis_id: 'photo' }] }
+  await assert.rejects(reviewActivity(activity, 'confirmed', '', async () => {
+    calls++
+    throw Object.assign(new Error('변경됨'), { status: 409 })
+  }, () => true), /최신 일지/)
+  assert.equal(calls, 1)
 })

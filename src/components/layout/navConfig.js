@@ -1,4 +1,4 @@
-import { hasPermission, ROUTE_PERMISSIONS } from '../../lib/permissions'
+import { hasPermission, reportReviewStage, canOpenReportReview, ROUTE_PERMISSIONS } from '../../lib/permissions'
 import {
   LayoutDashboard, Cpu, CalendarDays, FileText,
   Factory, AlertTriangle, Settings, BarChart3, ShieldCheck,
@@ -61,11 +61,12 @@ export function navigationItems(user, menuRole) {
   // Role only orders menus. Permission-bearing screens are available to every
   // account that the server grants access, including operators and viewers.
   const reviewsActivities = hasPermission(user, 'farming_activity:review')
-  const reviewsReports = hasPermission(user, 'report:approve')
+  const stage = reportReviewStage(user)
+  const reviewsReports = canOpenReportReview(user)
   const reviewTasks = reviewsActivities || reviewsReports ? [ITEM.agriDashboard, ...(reviewsActivities ? [ITEM.myCompliance] : []), ...(reviewsReports ? [ITEM.complianceReport] : [])] : []
   const cameraTasks = [ITEM.cameraSettings, ITEM.capturePolicies].filter(item => ROUTE_PERMISSIONS[item.to].every(code => hasPermission(user, code)))
   const items = [ITEM.farmingWorkspace, ...reviewTasks, ...cameraTasks, ...ordered, ...Object.values(ITEM).filter((item) => ROUTE_PERMISSIONS[item.to])]
   return items.filter((item, i) => items.findIndex((x) => x.to === item.to) === i)
     .filter((item) => !ROUTE_PERMISSIONS[item.to] || ROUTE_PERMISSIONS[item.to].every((code) => hasPermission(user, code)))
-    .map(item => item.to === '/my-compliance' && reviewsActivities ? { ...item, label: '영농활동 검토', search: '?review=1' } : item.to === '/compliance-report' && reviewsReports ? { ...item, label: '보고서 검토·서명', search: '?review=1' } : item)
+    .map(item => item.to === '/my-compliance' && reviewsActivities ? { ...item, label: '영농활동 검토', search: '?review=1' } : item.to === '/compliance-report' && reviewsReports ? { ...item, label: stage === 'final' ? '보고서 최종 승인' : '보고서 검토·서명', search: '?review=1' } : item)
 }

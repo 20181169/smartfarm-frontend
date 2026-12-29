@@ -29,9 +29,9 @@ test('inspector restriction only narrows server permission and never grants anal
   assert.equal(canRunVision(null), false)
 })
 
-test('photo decisions follow the server review grant for every role', () => {
-  for (const role of ['PLANT_OPERATOR', 'SYS_ADMIN', 'INSPECTOR', 'VIEWER']) {
-    assert.equal(canReviewVision(user(role, ['vision:review'])), true)
+test('photo decisions require a review grant and a role outside the activity review workflow', () => {
+  for (const role of ['PLANT_OPERATOR', 'SYS_ADMIN', 'INSPECTOR', 'VIEWER', 'ADMINISTRATIVE_ADMIN', 'CENTRAL_ADMIN']) {
+    assert.equal(canReviewVision(user(role, ['vision:review'])), ['PLANT_OPERATOR', 'SYS_ADMIN'].includes(role))
     assert.equal(canReviewVision(user(role, ['vision:run'])), false)
   }
   assert.equal(canReviewVision({ ...user('SYS_ADMIN', ['vision:review']), source: 'demo' }), false)

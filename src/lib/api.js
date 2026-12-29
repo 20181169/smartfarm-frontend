@@ -7,23 +7,55 @@
 
 import { availableEvidence } from './workflow.js'
 import { cameraError } from './camera.js'
+import { parseReportSignature, signatureUpdatePayload } from './reportApproval.js'
 
-const BASE = import.meta.env.VITE_API_BASE || '/api/v1'
+const BASE = import.meta.env?.VITE_API_BASE || '/api/v1'
 const TOKEN_KEY = 'dongyang_token'
+const RELOGIN_KEY = 'dongyang_relogin_required'
 export const AUTH_EXPIRED_EVENT = 'dongyang:auth-expired'
+let reloginRequired = false
+
+export function requiresLogin() {
+  try {
+    return reloginRequired || globalThis.sessionStorage?.getItem(RELOGIN_KEY) === '1'
+  } catch {
+    return reloginRequired
+  }
+}
+
+export function requireLogin() {
+  reloginRequired = true
+  try {
+    globalThis.sessionStorage?.setItem(RELOGIN_KEY, '1')
+  } catch {
+    // 저장소를 사용할 수 없는 경우에도 현재 탭은 재로그인을 요구한다.
+  }
+}
 
 export function getToken() {
   try {
-    return localStorage.getItem(TOKEN_KEY)
+    return requiresLogin() ? null : localStorage.getItem(TOKEN_KEY)
   } catch {
     return null
   }
 }
 
+let session = new AbortController()
+
+export function resetApiSession() {
+  session.abort()
+  session = new AbortController()
+  baselineCache.clear()
+  commState.clear()
+}
+
 export function setToken(token) {
+  resetApiSession()
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)
+    globalThis.sessionStorage?.removeItem(RELOGIN_KEY)
+    reloginRequired = false
   } catch {
     /* ignore */
   }
@@ -38,17 +70,21 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, auth = true, signal, responseType } = {}) {
-  const headers = { 'Content-Type': 'application/json' }
+async function request(path, { method = 'GET', body, auth = true, signal, responseType, cache, expectedStatus } = {}) {
+  const multipart = body instanceof FormData
+  const headers = multipart ? {} : { 'Content-Type': 'application/json' }
+  if (auth) signal = signal ? AbortSignal.any([signal, session.signal]) : session.signal
   const token = getToken()
-  if (auth && token) headers.Authorization = `Bearer ${token}`
+  if (auth && !token) throw new ApiError('로그인이 필요합니다.', 401)
+  if (auth) headers.Authorization = `Bearer ${token}`
 
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      cache,
+      body: multipart ? body : body ? JSON.stringify(body) : undefined,
       signal,
     })
   } catch (e) {
@@ -57,7 +93,16 @@ async function request(path, { method = 'GET', body, auth = true, signal, respon
     throw new ApiError('백엔드에 연결할 수 없습니다.', 0, 'NETWORK')
   }
 
-  if (res.ok && responseType === 'blob') return res.blob()
+  const checkSession = () => {
+    signal?.throwIfAborted()
+    if (auth && token !== getToken()) throw new DOMException('계정이 변경되었습니다.', 'AbortError')
+  }
+  checkSession()
+  if (res.ok && responseType === 'blob') {
+    const blob = await res.blob()
+    checkSession()
+    return blob
+  }
   let json = null
   try {
     json = await res.json()
@@ -65,6 +110,7 @@ async function request(path, { method = 'GET', body, auth = true, signal, respon
     /* 본문 없음 */
   }
 
+  checkSession()
   if (!res.ok) {
     // 보낸 토큰이 만료·무효(백엔드 JWT 기본 30분) → 토큰을 지우고 앱에 알린다(AppContext 가 로그아웃 + 재로그인 안내).
     if (res.status === 401 && auth && token && token === getToken()) {
@@ -75,9 +121,17 @@ async function request(path, { method = 'GET', body, auth = true, signal, respon
     const detail = Array.isArray(json?.detail)
       ? json.detail.map(err => [err.loc?.slice(1).join('.'), err.msg].filter(Boolean).join(' · ')).join('\n')
       : json?.detail
-    const msg = json?.message || detail || `요청 실패 (${res.status})`
+    const validation = res.status === 422 && Array.isArray(json?.details)
+      ? json.details.map(item => [item?.field, item?.message].filter(Boolean).join(' · ')).filter(Boolean).join('\n')
+      : ''
+    const msg = validation || json?.message || detail || `요청 실패 (${res.status})`
     throw new ApiError(msg, res.status, json?.error_code)
   }
+
+  if (expectedStatus && res.status !== expectedStatus) {
+    throw new ApiError('서버의 처리 결과를 확인할 수 없습니다.', 502)
+  }
+  if (responseType === 'envelope') return json
 
   // 성공 봉투 { success, message, data } 에서 data 만 반환.
   return json && 'data' in json ? json.data : json
@@ -85,31 +139,53 @@ async function request(path, { method = 'GET', body, auth = true, signal, respon
 
 /* ------------------------------------------------------------------ Auth */
 
-export async function apiLogin(email, password) {
+export async function apiLogin(email, password, signal) {
   const data = await request('/auth/login', {
     method: 'POST',
     auth: false,
+    signal,
     body: { email, password },
   })
-  if (data?.access_token) setToken(data.access_token)
+  if (typeof data?.access_token !== 'string' || !data.access_token.trim()) {
+    throw new ApiError('로그인 응답을 확인할 수 없습니다.', 502)
+  }
+  signal?.throwIfAborted()
+  setToken(data.access_token)
   return data // { access_token, token_type, expires_in }
 }
 
 // Assessment lists are paginated by the server; do not silently omit plans or history.
-async function assessmentPages(path, params = {}, signal) {
+async function assessmentPages(path, params = {}, signal, idKey) {
   const items = []
+  const seen = new Set()
   for (let skip = 0; ; skip += 100) {
     const query = new URLSearchParams({ ...params, skip, limit: 100 })
     const data = await request(`${path}?${query}`, { signal })
     const page = data?.items
     if (!Array.isArray(page)) throw new ApiError('목록 응답을 확인할 수 없습니다.', 502)
-    items.push(...page)
     const total = data.total ?? data.pagination?.total
+    if (idKey === 'report_id' && !Number.isSafeInteger(total)) {
+      throw new ApiError('보고서 전체 건수를 확인할 수 없습니다.', 502)
+    }
+    if (idKey) {
+      for (const item of page) {
+        const id = item?.[idKey]
+        if (!id || seen.has(id) || (params.plant_id && item.plant_id !== params.plant_id)) {
+          throw new ApiError('목록의 식별자 또는 발전소 범위를 확인할 수 없습니다.', 502)
+        }
+        seen.add(id)
+      }
+      const received = items.length + page.length
+      if (total != null && (!Number.isInteger(total) || total < received || (!page.length && received < total))) {
+        throw new ApiError('목록을 모두 조회하지 못했습니다.', 502)
+      }
+    }
+    items.push(...page)
     if (!page.length || (total != null ? items.length >= total : page.length < 100)) return items
   }
 }
 
-export const apiAssessmentPlants = (signal) => assessmentPages('/plants', {}, signal)
+export const apiAssessmentPlants = (signal) => assessmentPages('/plants', {}, signal, 'plant_id')
 export const apiGetRegions = (signal) => request('/regions', { signal })
 export const apiCropGuides = signal => assessmentPages('/crop-guides', {}, signal)
 export const apiCropGuide = (id, signal) => request(`/crop-guides/${encodeURIComponent(id)}`, { signal })
@@ -182,25 +258,32 @@ export async function apiEvidencePreviewImage(id, status, signal) {
 
 /* -------------------------------------------------------- Farming reports */
 const REPORTS = '/farming-plans/reports'
-export const apiReportPlants = (signal) => assessmentPages('/plants', {}, signal)
+export const apiReportPlants = (signal) => assessmentPages('/plants', {}, signal, 'plant_id')
 export const apiFarmingReport = (params, signal) => request(`${REPORTS}/data?${new URLSearchParams(params)}`, { signal })
 export const apiGenerateFarmingReport = (params) => request(`${REPORTS}/generate?${new URLSearchParams(params)}`, { method: 'POST' })
 export const REPORT_ARCHIVE_PAGE_SIZE = 5
+export const apiReportArchiveItems = (plantId, signal) =>
+  assessmentPages(REPORTS + '/archive', { plant_id: plantId }, signal, 'report_id')
+export const apiAssessmentSummary = (plantId, from, to, signal) => {
+  const query = new URLSearchParams({ plant_id: plantId, from_date: from, to_date: to })
+  return request(`${REPORTS}/assessment-summary?${query}`, { signal })
+}
 export const apiReportArchive = (plantId, skip = 0, signal) => request(`${REPORTS}/archive?${new URLSearchParams({ plant_id: plantId, skip, limit: REPORT_ARCHIVE_PAGE_SIZE })}`, { signal })
 export async function apiArchivedReport(plantId, id, signal) {
-  const item = await request(`${REPORTS}/archive/${encodeURIComponent(id)}`, { signal })
+  const item = await request(`${REPORTS}/archive/${encodeURIComponent(id)}`, { signal, cache: 'no-store' })
   if (item?.report_id !== id || item.plant_id !== plantId) throw new Error('현재 발전소에서 이 보고서를 확인할 수 없습니다.')
   return item
 }
-export async function apiDownloadFarmingReport(id, signal) {
-  const blob = await request(`${REPORTS}/archive/${encodeURIComponent(id)}/download`, { signal, responseType: 'blob' })
-  if (await blob.slice(0, 5).text() !== '%PDF-') throw new ApiError('서버가 유효한 PDF 파일을 반환하지 않았습니다.', 502)
+export async function apiDownloadFarmingReport(id, signal, signed = false) {
+  const endpoint = signed ? 'signed-download' : 'download'
+  const blob = await request(`${REPORTS}/archive/${encodeURIComponent(id)}/${endpoint}`, { signal, responseType: 'blob' })
+  if (blob.type.split(';')[0] !== 'application/pdf' || await blob.slice(0, 5).text() !== '%PDF-') throw new ApiError('서버가 유효한 PDF 파일을 반환하지 않았습니다.', 502)
   return blob
 }
 export const apiReportEvidenceImage = (id, type, signal) => request(`/vision/analyses/${encodeURIComponent(id)}/image/${type === 'source' ? 'source' : 'annotated'}`, { signal, responseType: 'blob' })
 
-export function apiGetMe() {
-  return request('/auth/me') // { user_id, email, name, role_id, status, ... }
+export function apiGetMe(signal) {
+  return request('/auth/me', { signal }) // { user_id, email, name, role_id, status, ... }
 }
 
 export function apiVisionCameras(plantId, signal) {
@@ -231,20 +314,14 @@ export async function apiDetectTractor({ plantId, cameraId, blob, threshold, sig
   const path = cameraId ? `/vision/cameras/${encodeURIComponent(cameraId)}/detect` : '/vision/detect'
   const body = blob ? new FormData() : undefined
   if (body) body.append('file', blob, 'frame.jpg')
-  const response = await fetch(`${BASE}${path}?${query}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${getToken() || ''}` }, body, signal,
-  })
-  const json = await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(json?.message || json?.detail || `분석 실패 (${response.status})`, response.status)
-  return json?.data ?? json
+  return request(`${path}?${query}`, { method: 'POST', body, signal })
 }
 
 /* ----------------------------------------------------------------- Roles */
 
-// 역할 목록(계층형). 공개 엔드포인트. role_id → { role_code, role_name, level } 해석용.
-// level: 10 SYS_ADMIN … 60 INSPECTOR(감독 상한) … 70 PLANT_OPERATOR, 80 VIEWER
+// 역할 목록은 로그인 화면에서 조회하지 않는다.
 export function apiGetRoles() {
-  return request('/roles', { auth: false }) // { items: [{ role_id, role_code, role_name, level, ... }] }
+  return request('/roles')
 }
 
 /* ---------------------------------------------------------------- Plants */
@@ -289,16 +366,16 @@ function blankToNull(v) {
 // 화면에는 정규화 필드(_kw/_v/_a/_hz/_c/_wm2 …)만 쓴다. 원본 필드(grid_power 등)는
 // 단위가 달라서(W, ×10 저장) 그대로 표시하면 1000배·10배로 틀린다.
 
-export function apiTelemetryLatest(kind, plantId, { staleMinutes = 5 } = {}) {
+export function apiTelemetryLatest(kind, plantId, { staleMinutes = 5, signal } = {}) {
   const q = new URLSearchParams({ plant_id: plantId, stale_minutes: String(staleMinutes) })
-  return request(`/telemetry/${kind}/latest?${q}`)
+  return request(`/telemetry/${kind}/latest?${q}`, { signal })
 }
 
-export function apiTelemetryHistory(kind, plantId, { deviceId, externalSeq, rangeMinutes = 60, limit = 100 } = {}) {
+export function apiTelemetryHistory(kind, plantId, { deviceId, externalSeq, rangeMinutes = 60, limit = 100, signal } = {}) {
   const q = new URLSearchParams({ plant_id: plantId, range_minutes: String(rangeMinutes), limit: String(limit) })
   if (deviceId) q.set('device_id', deviceId)
   if (externalSeq != null) q.set('external_seq', String(externalSeq))
-  return request(`/telemetry/${kind}/history?${q}`)
+  return request(`/telemetry/${kind}/history?${q}`, { signal })
 }
 
 function hhmmss(iso) {
@@ -539,12 +616,13 @@ function lastReceiveFromRows(items) {
   return { recvKnown: true, lastRecvAt }
 }
 
-async function todayBaselineWh(plantId, deviceId) {
+async function todayBaselineWh(plantId, deviceId, signal) {
+  const sessionSignal = session.signal
   const { ymd, minutes } = kstToday()
   const key = `${deviceId}|${ymd}`
   if (baselineCache.has(key)) return baselineCache.get(key)
 
-  const res = await apiTelemetryHistory('inverter', plantId, { deviceId, rangeMinutes: minutes, limit: 1000 })
+  const res = await apiTelemetryHistory('inverter', plantId, { deviceId, rangeMinutes: minutes, limit: 1000, signal })
   const items = res?.items || []
   if (!items.length) return null // 오늘 데이터가 아직 없으면 캐시하지 않고 다음 폴링 때 재시도
   const vals = items.map((d) => pickField(d, 'corrected_energy_wh', 'process_add_power')).filter((x) => x != null)
@@ -555,6 +633,7 @@ async function todayBaselineWh(plantId, deviceId) {
     partial: items.length >= 1000,
     ...lastReceiveFromRows(items), // 첫 조회 시 통신 두절 시작 시각을 알기 위한 기준(이후엔 폴링마다 갱신)
   }
+  sessionSignal.throwIfAborted()
   for (const k of baselineCache.keys()) if (!k.endsWith(`|${ymd}`)) baselineCache.delete(k)
   baselineCache.set(key, entry)
   return entry
@@ -581,25 +660,30 @@ function trackComm(d, base) {
 }
 
 // 선택 발전소(plant_id)의 실시간 현황을 대시보드용으로 반환.
-export async function apiPlantLive(plantId) {
+export async function apiPlantLive(plantId, signal) {
+  const sessionSignal = session.signal
   const [inv, env] = await Promise.all([
-    apiTelemetryLatest('inverter', plantId),
+    apiTelemetryLatest('inverter', plantId, { signal }),
     // 환경센서 조회 실패는 인버터 표시를 막지 않는다
-    apiTelemetryLatest('environment', plantId).catch(() => null),
+    apiTelemetryLatest('environment', plantId, { signal }).catch(() => null),
   ])
-  const invItems = inv?.items || []
+  sessionSignal.throwIfAborted()
+  if (!Array.isArray(inv?.items)) throw new ApiError('계측 목록을 확인할 수 없습니다.', 502)
+  const invItems = inv.items
 
   // 인버터별 오늘 이력 기준(금일 발전량 시작값·마지막 응답 시각) — 인버터·날짜별 하루 1번 조회
   const bases = await Promise.all(
     invItems.map(async (d) => {
       if (!d.device_id) return null
       try {
-        return await todayBaselineWh(plantId, d.device_id)
+        return await todayBaselineWh(plantId, d.device_id, signal)
       } catch {
         return null
       }
     })
   )
+  sessionSignal.throwIfAborted()
+  signal?.throwIfAborted()
   const live = mapLatestToLive(invItems, env?.items || [], invItems.map((d, i) => trackComm(d, bases[i])))
 
   const today = live.inverters.map((iv, i) => {
@@ -630,9 +714,9 @@ export async function apiPlantLive(plantId) {
 // 응답(봉투 없음): { plant, devices, inverters[], environment_sensors[], data_status, collector_health }
 // ※ inverters/environment_sensors 의 raw_values 는 스케일 변환 전 원본(W, ×10)이라 계측값 표시에 쓰지 않는다.
 //   계측값은 위의 정규화 텔레메트리 API 를 쓰고, 이 엔드포인트는 data_status·collector_health·장비 수 용도로만 쓴다.
-export function apiDashboardOverview(plantId, { staleMinutes = 10 } = {}) {
+export function apiDashboardOverview(plantId, { staleMinutes = 10, signal } = {}) {
   return request(
-    `/dashboard/plants/${encodeURIComponent(plantId)}/overview?stale_minutes=${staleMinutes}`
+    `/dashboard/plants/${encodeURIComponent(plantId)}/overview?stale_minutes=${staleMinutes}`, { signal }
   )
 }
 
@@ -673,8 +757,7 @@ export function apiGetDevices(plantId) {
 // withLive=true 면 인버터 최신값(정규화)으로 현재출력 등을 담은 live 도 채운다.
 // 조회가 실패한 발전소는 overview/live=null 로 채워 목록은 유지한다.
 export async function apiPlantsWithOverview({ withLive = false } = {}) {
-  const data = await apiGetPlants({ limit: 100 })
-  const items = data?.items || []
+  const items = await apiAssessmentPlants()
   return Promise.all(
     items.map(async (plant) => {
       const [overview, inv] = await Promise.all([
@@ -688,13 +771,36 @@ export async function apiPlantsWithOverview({ withLive = false } = {}) {
 
 
 /* Farming workflow: backend owns scope, state transitions and signer identity. */
-export const apiReportApproval = (id, signal) => request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { signal })
-export const apiApproveReport = (id, body) => request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { method: 'POST', body })
+export const apiReportApproval = (id, signal) => request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { signal, cache: 'no-store' })
+export const REVIEW_CHANGED = 'smartfarm:review-changed'
+async function reviewChange(request) {
+  const data = await request
+  globalThis.dispatchEvent?.(new Event(REVIEW_CHANGED))
+  return data
+}
+async function requestReportSignature(method, signal, body) {
+  const response = await request('/auth/me/report-signature', {
+    method, signal, body, responseType: 'envelope', cache: 'no-store', expectedStatus: 200,
+  })
+  const profile = parseReportSignature(response)
+  if (!profile || (method === 'PUT' && !profile.has_signature)) {
+    throw new ApiError('내 서명 응답 형식이 확인되지 않아 승인할 수 없습니다.', 502, 'INVALID_SIGNATURE_RESPONSE')
+  }
+  return profile
+}
+
+export const apiReportSignature = signal => requestReportSignature('GET', signal)
+export const apiUpdateReportSignature = (png, expectedHash, signal) =>
+  requestReportSignature('PUT', signal, signatureUpdatePayload(png, expectedHash))
+export const apiApproveReport = (id, body, signal) =>
+  request(`${REPORTS}/archive/${encodeURIComponent(id)}/approval`, { method: 'POST', body, signal, expectedStatus: 201 })
+export const apiReviewQueueActivities = (plantId, signal) =>
+  assessmentPages('/farming-activities', { plant_id: plantId, status: 'draft' }, signal, 'event_id')
 export const apiFarmingActivities = (plantId, signal, planId) => assessmentPages('/farming-activities', { plant_id: plantId, ...(planId ? { plan_id: planId } : {}) }, signal)
 export const apiActivityReviews = (id, signal) => assessmentPages(`/farming-activities/${encodeURIComponent(id)}/reviews`, {}, signal)
 export const apiCreateActivity = body => request('/farming-activities', { method: 'POST', body })
 export const apiResubmitActivity = (id, body) => request(`/farming-activities/${encodeURIComponent(id)}`, { method: 'PATCH', body })
-export const apiReviewActivity = (id, body) => request(`/farming-activities/${encodeURIComponent(id)}/review`, { method: 'PATCH', body })
+export const apiReviewActivity = (id, body) => reviewChange(request(`/farming-activities/${encodeURIComponent(id)}/review`, { method: 'PATCH', body }))
 export const apiVisionReviews = (id, signal) => assessmentPages(`/vision/analyses/${encodeURIComponent(id)}/reviews`, {}, signal)
 export const apiUpdatePlan = (id, body) => request(`/farming-plans/${encodeURIComponent(id)}`, { method: 'PATCH', body })
 export const apiCancelPlan = (id, body) => request(`/farming-plans/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body })

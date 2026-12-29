@@ -1,0 +1,32 @@
+.report-archive-tools { display: grid; gap: 12px; margin: 16px 0; min-width: 0; }
+.archive-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.archive-metrics button {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.archive-metrics strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.archive-metrics button[aria-pressed="true"] { border-color: var(--sage-strong); color: var(--sage-strong); background: var(--sage-soft); }
+.archive-metrics button:disabled { cursor: default; opacity: 1; color: var(--text-2); }
+.archive-metrics button:disabled strong { font-size: 14px; }
+.report-archive-tools .workflow-actions .input { width: auto; min-width: 0; max-width: 100%; }
+.report-archive-tools .workflow-actions input { flex: 1 1 220px; }
+.report-archive-tools .workflow-actions select { flex: 0 1 170px; }
+.report-archive-tools > p { margin: 0; color: var(--text-2); font-size: 13px; }
+@media (max-width: 760px) {
+  .archive-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-archive-tools .workflow-actions select { flex: 1 1 140px; }
+}
+@media (max-width: 520px) {
+  .archive-metrics button { padding: 10px; }
+  .archive-metrics strong { font-size: 18px; }
+  .report-archive-tools .workflow-actions input { flex-basis: 100%; }
+}

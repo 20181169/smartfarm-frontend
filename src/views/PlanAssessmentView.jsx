@@ -1,3 +1,4 @@
+import { usesActivityReview } from '../lib/permissions'
 import PagedList from '../components/PagedList'
 import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
@@ -99,7 +100,7 @@ function Activity({ match, valid, invalid, plan }) {
 }
 
 function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
-  const { hasPermission } = useApp()
+  const { user, hasPermission } = useApp()
   const [action, setAction] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   useEffect(() => { onBusy(actionBusy) }, [actionBusy, onBusy])
@@ -159,13 +160,13 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
       {plan.description && <p className="assessment-copy">{plan.description}</p>}
       <div className="workflow-actions" style={{ margin: '14px 0' }}>
         {hasPermission('farming_activity:create') && !excluded && <Link className="btn-primary" to={workflowPath('/my-compliance', { ...context, create: true })}>이 계획의 활동 등록</Link>}
-        {hasPermission('farming_activity:read') && <Link className="icon-btn" to={workflowPath('/my-compliance', context)}>{hasPermission('farming_activity:review') ? '활동 검토 · 계획 연결' : '활동 · 연결 상태 확인'}</Link>}
-        {hasPermission('vision:read') && <Link className="icon-btn" to={workflowPath('/cctv', context)}>AI 증빙 준비 · 확인</Link>}
+        {hasPermission('farming_activity:read') && <Link className="icon-btn" to={workflowPath('/my-compliance', context)}>{hasPermission('farming_activity:review') ? '영농활동 검토' : '활동 · 연결 상태 확인'}</Link>}
+        {hasPermission('vision:read') && <Link className="icon-btn" to={workflowPath('/cctv', context)}>{usesActivityReview(user) ? 'AI 증빙 조회' : 'AI 증빙 준비 · 확인'}</Link>}
         {hasPermission('camera_capture:create') && hasPermission('camera_capture:read') && !excluded && <Link className="icon-btn" to={workflowPath('/capture-policies', { ...context, create: true })}>이 계획의 자동 촬영 설정</Link>}
         {hasPermission('report:read') && <Link className="icon-btn" to={workflowPath('/compliance-report', { ...context, from: plan.planned_start_date, to: plan.planned_end_date })}>이 기간의 보고서</Link>}
       </div>
-      <p className="workflow-next">{excluded ? '취소된 계획입니다. 기존 활동과 평가 이력을 확인할 수 있습니다.' : matches.length ? '연결된 활동과 증빙을 확인하세요. 최종 이행 평가는 계획 기간이 끝난 뒤 진행합니다.' : '다음 단계: AI 증빙을 준비하고 활동을 제출하세요. 검수자가 활동을 확정하고 이 계획에 연결합니다.'}</p>
-      <PlanActions mode={action} setMode={setAction} plan={plan} matches={matches} onBusy={setActionBusy} disabled={saving} onDone={() => { setAction(''); onPlanChanged(plan.plan_id) }} />
+      {!usesActivityReview(user) && <p className="workflow-next">{excluded ? '취소된 계획입니다. 기존 활동과 평가 이력을 확인할 수 있습니다.' : matches.length ? '연결된 활동과 증빙을 확인하세요. 최종 이행 평가는 계획 기간이 끝난 뒤 진행합니다.' : '다음 단계: AI 증빙을 준비하고 활동을 제출하세요. 검수자가 활동을 확정하고 이 계획에 연결합니다.'}</p>}
+      {!usesActivityReview(user) && <PlanActions mode={action} setMode={setAction} plan={plan} matches={matches} onBusy={setActionBusy} disabled={saving} onDone={() => { setAction(''); onPlanChanged(plan.plan_id) }} />}
       <div className="assessment-metrics">
         <div>진행 단계<b>{PHASES[preview.phase] || '확인 필요'}</b></div>
         <div>유효 활동<b>{preview.valid_event_count ?? '—'}건</b></div>
@@ -181,9 +182,9 @@ function PlanDetail({ planId, canAssess, onBusy, onPlanChanged }) {
         {!canReadMatches ? <p>계획에 연결된 활동을 조회할 권한이 없습니다.</p> : matches.length ? <PagedList items={matches} label="계획 연결 활동">{pageItems => pageItems.map((match) => <Activity key={match.match_id} plan={plan} match={match} valid={validIds.has(match.event_id)} invalid={match.event_status === 'cancelled'} />)}</PagedList>
           : <p>이 계획에 연결된 영농활동이 없습니다.</p>}
       </section>
-      {!action && <section className="card" aria-label="평가 입력">
+      {!action && <section className="card" aria-label={canAssess ? '평가 입력' : '평가 조회'}>
         <h3 className="card-title">계획 이행 평가</h3>
-        {!canAssess ? <p className="assessment-message">조회 전용입니다. 이행평가 수정 권한이 있는 계정에서 등록할 수 있습니다.</p>
+        {!canAssess ? <p className="assessment-message">최종 평가 결과와 이력을 조회할 수 있습니다.</p>
           : excluded ? <p className="assessment-message">취소되었거나 평가에서 제외된 계획입니다. 기존 평가 이력만 확인할 수 있습니다.</p>
             : <form className="assessment-form" onSubmit={save}>
               {!evaluationReady && <p className="workflow-notice">최종 이행 평가는 계획 종료 다음 날인 <b>{evaluationDate.toISOString().slice(0, 10)}</b>부터 가능합니다. 지금은 활동 제출·검토·계획 연결을 진행하세요.</p>}
@@ -271,7 +272,7 @@ export default function PlanAssessmentView() {
   const { user, plantId, hasPermission } = useApp()
   const [params, setParams] = useSearchParams()
   return <div className="view stack plan-assessment">
-    <div><div className="view-title"><ClipboardCheck size={20} /> 영농계획 이행 평가</div><div className="view-sub">계획별 활동·증빙을 확인하고 평가 결과와 이력을 관리합니다.</div></div>
+    <div><div className="view-title"><ClipboardCheck size={20} /> 영농계획 이행 평가</div><div className="view-sub">{usesActivityReview(user) ? '계획별 활동·증빙과 평가 이력을 조회합니다.' : '계획별 활동·증빙을 확인하고 평가 결과와 이력을 관리합니다.'}</div></div>
     {user?.source === 'api'
       ? <AssessmentWorkspace key={`${user.email}:${params.get('plant') || ''}`} initialPlantId={params.get('plant') || plantId} requestedPlanId={params.get('plan')} onSelect={(plant, plan) => setParams({ plant, plan }, { replace: true })} canAssess={hasPermission('farming_assessment:update')} />
       : <div className="card" role="status">실제 계정으로 로그인하면 담당 발전소의 계획과 평가 이력을 확인할 수 있습니다.</div>}

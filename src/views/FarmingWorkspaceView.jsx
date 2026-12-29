@@ -1,3 +1,4 @@
+import { demoEnabled } from '../lib/demoMode'
 import PagedList from '../components/PagedList'
 import { useEffect, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -37,10 +38,22 @@ function Empty({ children, action }) {
 }
 
 export default function FarmingWorkspaceView() {
-  const { user, plant, plantId } = useApp()
+  const { user, plant, plantId, selectPlant, backendPlants } = useApp()
   const [params, setParams] = useSearchParams()
   const actual = user?.source === 'api'
-  const live = actual && params.get('mode') !== 'sample'
+  const live = actual && (!demoEnabled || params.get('mode') !== 'sample')
+  const requested = live ? params.get('plant') : null
+  useEffect(() => {
+    if (!requested || !backendPlants.some(p => p.id === requested)) return
+    if (requested !== plantId) selectPlant(requested)
+    else setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('plant')
+      return next
+    }, { replace: true })
+  }, [requested, plantId, backendPlants, selectPlant, setParams])
+  if (requested && requested !== plantId) return <p role="status">선택한 발전소를 불러오고 있습니다.</p>
+  if (!demoEnabled) return <FarmingWorkspaceLive key={user.userId + ':' + plantId} />
   const scope = workspaceKey(user?.userId || user?.email, plantId)
   const tab = workspaceTab(params)
   const entryTab = tab === 'records' ? 'plan' : tab

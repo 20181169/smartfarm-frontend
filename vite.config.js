@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // GitHub Pages 프로젝트 사이트로 배포할 경우 base 를 '/dongyang-solar-react/' 로 바꾸세요.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
+  const release = command === 'build' && mode !== 'demo'
   // 백엔드(FastAPI Smartfarm Platform) 주소. .env* 의 VITE_API_TARGET 으로 덮어쓸 수 있습니다.
   // 예) 로컬 백엔드로 붙일 때:  VITE_API_TARGET=http://localhost:8000
   const env = loadEnv(mode, process.cwd(), '')
@@ -10,6 +12,21 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    define: { 'import.meta.env.DEMO_ENABLED': JSON.stringify(!release) },
+    build: {
+      outDir: mode === 'demo' ? 'dist-demo' : 'dist',
+      copyPublicDir: !release,
+      rollupOptions: {
+        plugins: release ? [{
+          name: 'release-public-files',
+          buildStart() {
+            for (const fileName of ['manifest.json', 'logo.png']) {
+              this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL('./public/' + fileName, import.meta.url)) })
+            }
+          },
+        }] : [],
+      },
+    },
     base: './',
     server: {
       port: 5173,

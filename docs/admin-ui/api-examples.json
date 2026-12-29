@@ -1,0 +1,397 @@
+{
+  "UNAUTHENTICATED": {
+    "status": 401,
+    "body": {
+      "success": false,
+      "message": "Not authenticated",
+      "error_code": "HTTP_ERROR"
+    }
+  },
+  "GET_FORBIDDEN_viewer": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "PUT_FORBIDDEN_viewer": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "GET_FORBIDDEN_system": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "PUT_FORBIDDEN_system": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "GET_FORBIDDEN_central": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "PUT_FORBIDDEN_central": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "GET_FORBIDDEN_operator": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "PUT_FORBIDDEN_operator": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "보고서 서명 기능을 사용할 권한이 없습니다.",
+      "error_code": "REPORT_SIGNATURE_FORBIDDEN"
+    }
+  },
+  "GET_FORBIDDEN_invalid_admin": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "유효한 행정관리자 소속이 필요합니다.",
+      "error_code": "REPORT_SIGNATURE_ORGANIZATION_FORBIDDEN"
+    }
+  },
+  "PUT_FORBIDDEN_invalid_admin": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "message": "유효한 행정관리자 소속이 필요합니다.",
+      "error_code": "REPORT_SIGNATURE_ORGANIZATION_FORBIDDEN"
+    }
+  },
+  "INACTIVE_USER_BLOCKED": {
+    "status": 401,
+    "body": {
+      "success": false,
+      "message": "사용할 수 없는 계정입니다.",
+      "error_code": "AUTH_USER_INACTIVE"
+    }
+  },
+  "GET_EMPTY_inspector": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": false,
+        "signature_data_url": null,
+        "signature_sha256": null,
+        "created_at": null,
+        "updated_at": null
+      }
+    }
+  },
+  "GET_EMPTY_coop": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": false,
+        "signature_data_url": null,
+        "signature_sha256": null,
+        "created_at": null,
+        "updated_at": null
+      }
+    }
+  },
+  "GET_EMPTY_local": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": false,
+        "signature_data_url": null,
+        "signature_sha256": null,
+        "created_at": null,
+        "updated_at": null
+      }
+    }
+  },
+  "FIRST_REGISTRATION": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 저장했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAACAUlEQVR42u3bUXbDIAxE0Y73v2f3oz85Se3YGMRIvFlAAF2LUpxo3/cfUjcbJQCYAEwAJgATgAnABGCAXyKJMpUF/tPFuCbwqyvGBYHfrqkxLrhFY1z/kIVx6uOILr4ufFvYai8ZP12zVEDXJ7qm8XnL+hfhxkXHgnv11zVKMq/DvZusdYyP5P5tWWdmNWwy5ffqK7RHom7VUNuEqhrfZfNnVvNU6hlf35MTMevJJCoZN+uaM+vh8AWMn9M6M+v5wKmN++oaMqvLkBmNAwwcmNVrsFzGgxrXkFnjHlhP41nlnjZu3wHMjSMb14RZ3T/a1ni67hRmDflQM2Mf2nhmxZwsJlbTUzeMWQN3/9nGWd4HDJ2qhq52orF544YxK/jfg4ASJ2rcgPkrvuKRe0Yu2hHMCrpPCTEuo9uRWWHrH2pcj7YXsyYefAZdgxfTfcis4EL0Nc5+ngpYcvTvgzt+L/OocWt/YfvuAuVwGXv7ZLhe457X4WTh26zHsLmP12zc5m7eJk6uwXiR89STSlps0Q17NbRt2ayevqM+Rjcr8FfjW78RIo7AJ8acpzr8EfR/9U3jpu/gK3g0bnrgE2NoiwB/WtK41YBfUaGtCcy2vAQwAZgADDAlAJgATAAmABOACcAEYIAJwARgAjABmABMAAaYAEwAJgATgAnABGACcP38An1AnjJ/dnRaAAAAAElFTkSuQmCC",
+        "signature_sha256": "5a9d6de976f983a2890311c833fff9a39ddf55820ac88135c99755e809866c5e",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.245366Z"
+      }
+    }
+  },
+  "REGISTERED_SIGNATURE_GET": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAACAUlEQVR42u3bUXbDIAxE0Y73v2f3oz85Se3YGMRIvFlAAF2LUpxo3/cfUjcbJQCYAEwAJgATgAnABGCAXyKJMpUF/tPFuCbwqyvGBYHfrqkxLrhFY1z/kIVx6uOILr4ufFvYai8ZP12zVEDXJ7qm8XnL+hfhxkXHgnv11zVKMq/DvZusdYyP5P5tWWdmNWwy5ffqK7RHom7VUNuEqhrfZfNnVvNU6hlf35MTMevJJCoZN+uaM+vh8AWMn9M6M+v5wKmN++oaMqvLkBmNAwwcmNVrsFzGgxrXkFnjHlhP41nlnjZu3wHMjSMb14RZ3T/a1ni67hRmDflQM2Mf2nhmxZwsJlbTUzeMWQN3/9nGWd4HDJ2qhq52orF544YxK/jfg4ASJ2rcgPkrvuKRe0Yu2hHMCrpPCTEuo9uRWWHrH2pcj7YXsyYefAZdgxfTfcis4EL0Nc5+ngpYcvTvgzt+L/OocWt/YfvuAuVwGXv7ZLhe457X4WTh26zHsLmP12zc5m7eJk6uwXiR89STSlps0Q17NbRt2ayevqM+Rjcr8FfjW78RIo7AJ8acpzr8EfR/9U3jpu/gK3g0bnrgE2NoiwB/WtK41YBfUaGtCcy2vAQwAZgADDAlAJgATAAmABOACcAEYIAJwARgAjABmABMAAaYAEwAJgATgAnABGACcP38An1AnjJ/dnRaAAAAAElFTkSuQmCC",
+        "signature_sha256": "5a9d6de976f983a2890311c833fff9a39ddf55820ac88135c99755e809866c5e",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.245366Z"
+      }
+    }
+  },
+  "OTHER_ACCOUNT_EMPTY": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": false,
+        "signature_data_url": null,
+        "signature_sha256": null,
+        "created_at": null,
+        "updated_at": null
+      }
+    }
+  },
+  "SIGNATURE_REPLACEMENT": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 저장했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "REPLACED_SIGNATURE_GET": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "STALE_HASH_CONFLICT": {
+    "status": 409,
+    "body": {
+      "success": false,
+      "message": "저장된 서명이 변경되었습니다. 다시 조회해주세요.",
+      "error_code": "REPORT_SIGNATURE_VERSION_CONFLICT"
+    }
+  },
+  "CONFLICT_PRESERVES_SIGNATURE": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "IDENTICAL_UPDATE_IDEMPOTENT": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 저장했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "COOPERATIVE_ADMIN_REGISTRATION": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 저장했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAACAUlEQVR42u3bUXbDIAxE0Y73v2f3oz85Se3YGMRIvFlAAF2LUpxo3/cfUjcbJQCYAEwAJgATgAnABGCAXyKJMpUF/tPFuCbwqyvGBYHfrqkxLrhFY1z/kIVx6uOILr4ufFvYai8ZP12zVEDXJ7qm8XnL+hfhxkXHgnv11zVKMq/DvZusdYyP5P5tWWdmNWwy5ffqK7RHom7VUNuEqhrfZfNnVvNU6hlf35MTMevJJCoZN+uaM+vh8AWMn9M6M+v5wKmN++oaMqvLkBmNAwwcmNVrsFzGgxrXkFnjHlhP41nlnjZu3wHMjSMb14RZ3T/a1ni67hRmDflQM2Mf2nhmxZwsJlbTUzeMWQN3/9nGWd4HDJ2qhq52orF544YxK/jfg4ASJ2rcgPkrvuKRe0Yu2hHMCrpPCTEuo9uRWWHrH2pcj7YXsyYefAZdgxfTfcis4EL0Nc5+ngpYcvTvgzt+L/OocWt/YfvuAuVwGXv7ZLhe457X4WTh26zHsLmP12zc5m7eJk6uwXiR89STSlps0Q17NbRt2ayevqM+Rjcr8FfjW78RIo7AJ8acpzr8EfR/9U3jpu/gK3g0bnrgE2NoiwB/WtK41YBfUaGtCcy2vAQwAZgADDAlAJgATAAmABOACcAEYIAJwARgAjABmABMAAaYAEwAJgATgAnABGACcP38An1AnjJ/dnRaAAAAAElFTkSuQmCC",
+        "signature_sha256": "5a9d6de976f983a2890311c833fff9a39ddf55820ac88135c99755e809866c5e",
+        "created_at": "2026-12-28T10:55:08.465491Z",
+        "updated_at": "2026-12-28T10:55:08.465491Z"
+      }
+    }
+  },
+  "LOCAL_ADMIN_REGISTRATION": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 저장했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABY0lEQVR42u3bS3KEMAxAwSj3v7OzyC4pYAB/5X4HGLB75IIFUUr5Ut6+bQFgARZgARZgARZgwAIswAIswAIswIAFWIAFWIAFWIAFGLDSA0eEbUoL/KsbEZjzH9GMswH/FzXKyxWXH58difpqLckRfQS52ygvenrF54O45yhfok6+/Lh7f/swP5vX2fYhHtxQbuPq5/DYbYnHl0/GfO5a8UGk8/7Ey+slYH5Gu8qpHu9/fVHjiq51yevuW7ReyYTMJ5ve+m77j3hU/r9MzNxnZGcb8ai+sNmM53TtNuLRaIUzMK9F+4Z8APBA5hyut1Y3DLincW7X84WPBO7AvC3tmIesbsxcpwOuZTzwRRZwQ2YjuwzwLWauqwJfGqNdHvjzd3muCwM7its10acrR4SlFLoZJvjPKENNC6ycR7QAC7AAAxZgARZgARZgAQYswAIswAIswAIswIAFWIAFWIAFWIC36wckAudW++1cvQAAAABJRU5ErkJggg==",
+        "signature_sha256": "7757e8da9ecefffcb3f0f9cf53acf648e8dad0de6e1e7333b7400a5def784896",
+        "created_at": "2026-12-28T10:55:08.501746Z",
+        "updated_at": "2026-12-28T10:55:08.501746Z"
+      }
+    }
+  },
+  "ACCOUNT_SIGNATURE_ISOLATION": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "MISSING_EXPECTED_HASH": {
+    "status": 422,
+    "body": {
+      "success": false,
+      "message": "요청 데이터가 올바르지 않습니다.",
+      "error_code": "VALIDATION_ERROR",
+      "details": [
+        {
+          "field": "body.expected_signature_sha256",
+          "message": "Field required",
+          "type": "missing"
+        }
+      ]
+    }
+  },
+  "INVALID_PNG_BLOCKED": {
+    "status": 400,
+    "body": {
+      "success": false,
+      "message": "유효한 PNG 서명 이미지를 입력해주세요.",
+      "error_code": "REPORT_SIGNATURE_INVALID_IMAGE"
+    }
+  },
+  "INVALID_REQUEST_NO_SIDE_EFFECT": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "CONCURRENT_FIRST_GET": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAACAUlEQVR42u3bUXbDIAxE0Y73v2f3oz85Se3YGMRIvFlAAF2LUpxo3/cfUjcbJQCYAEwAJgATgAnABGCAXyKJMpUF/tPFuCbwqyvGBYHfrqkxLrhFY1z/kIVx6uOILr4ufFvYai8ZP12zVEDXJ7qm8XnL+hfhxkXHgnv11zVKMq/DvZusdYyP5P5tWWdmNWwy5ffqK7RHom7VUNuEqhrfZfNnVvNU6hlf35MTMevJJCoZN+uaM+vh8AWMn9M6M+v5wKmN++oaMqvLkBmNAwwcmNVrsFzGgxrXkFnjHlhP41nlnjZu3wHMjSMb14RZ3T/a1ni67hRmDflQM2Mf2nhmxZwsJlbTUzeMWQN3/9nGWd4HDJ2qhq52orF544YxK/jfg4ASJ2rcgPkrvuKRe0Yu2hHMCrpPCTEuo9uRWWHrH2pcj7YXsyYefAZdgxfTfcis4EL0Nc5+ngpYcvTvgzt+L/OocWt/YfvuAuVwGXv7ZLhe457X4WTh26zHsLmP12zc5m7eJk6uwXiR89STSlps0Q17NbRt2ayevqM+Rjcr8FfjW78RIo7AJ8acpzr8EfR/9U3jpu/gK3g0bnrgE2NoiwB/WtK41YBfUaGtCcy2vAQwAZgADDAlAJgATAAmABOACcAEYIAJwARgAjABmABMAAaYAEwAJgATgAnABGACcP38An1AnjJ/dnRaAAAAAElFTkSuQmCC",
+        "signature_sha256": "5a9d6de976f983a2890311c833fff9a39ddf55820ac88135c99755e809866c5e",
+        "created_at": "2026-12-28T10:55:08.629226Z",
+        "updated_at": "2026-12-28T10:55:08.629226Z"
+      }
+    }
+  },
+  "BEFORE_AUDIT_FAILURE": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "AUDIT_FAILURE": {
+    "status": 500,
+    "body": {
+      "success": false,
+      "message": "감사 로그 저장 중 데이터베이스 오류가 발생했습니다.",
+      "error_code": "AUDIT_LOG_DATABASE_ERROR"
+    }
+  },
+  "AUDIT_ROLLBACK_VERIFIED": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.328661Z"
+      }
+    }
+  },
+  "CORRUPTED_SIGNATURE_BLOCKED": {
+    "status": 500,
+    "body": {
+      "success": false,
+      "message": "저장된 서명의 무결성을 확인할 수 없습니다.",
+      "error_code": "REPORT_SIGNATURE_INTEGRITY_ERROR"
+    }
+  },
+  "RESTORED_SIGNATURE_VERIFIED": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "message": "내 보고서 서명을 조회했습니다.",
+      "data": {
+        "has_signature": true,
+        "signature_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAABw0lEQVR42u3bbXKEIBBFUV/2v2fyI5WqlJpRtIH+uG8BI/TRBmtQrbWN5M0XJQCYAEwAJgATgAnABGCACcAEYAIwAZgATAAGmBQFlkSZ0gL/6GKcv0VjnBB4hyoJ5lTAp+fxME7VoltrR+aaxkG3I7fW4OLGu7VJv4kx+Pvnok+nlPtY9U1Fz0VQ1+DqGD97QB2WQg/GdJx8MuPL+/iS309B9GwoWY17W5R/aT0eQbJ2/XI6bqX15sI5jP+zsepta+uj99eL265taX1Ka9BknBsPpe2SHl0oWV0gSrueSetBWoa/69/YyQhnSst8ej7btcObb84irTmrzsJSBu0rVqPVqNbvoKwLl1s/0ho324XG4WjHSWv4Nn1uu45Oay6tJa8HidcFb9Ja2DNLvaGtalGaVoVBBgWPIRwn/un/ruU7W9u/s4ro7urgCNjEGFoXr0kj+iq0MYA3u7MT0DoF7mrXZXdS4YEvjaEND7z1nFGFtjcuPgC/yYZu1CeYnVTyJ/gD5OnXbyQq8F9jaBO2aJL/CSYAE4AJwAATgAnABGACMAGYAAwwAZgATAAmABOACcAAUwKACcAEYAIwAZgATAAulG9gRUFPxsnrkQAAAABJRU5ErkJggg==",
+        "signature_sha256": "01d7fe50b74ec647e2c37e3bdff89bb98c897ce2fa2d70ba0085443585850a34",
+        "created_at": "2026-12-28T10:55:08.245366Z",
+        "updated_at": "2026-12-28T10:55:08.871138Z"
+      }
+    }
+  }
+}

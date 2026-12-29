@@ -6,6 +6,11 @@ const OFFICIAL_MENU_MAX_LEVEL = 60
 
 // 실계정은 level로, 데모는 선택한 demoRole로, 미로그인(또는 레벨 조회 실패)은 owner(발전사업자 화면).
 export function menuRoleOf(user) {
+  if (user?.source === 'api') {
+    if (user.roleCode === 'SYS_ADMIN') return 'admin'
+    if (['INSPECTOR', 'ADMINISTRATIVE_ADMIN', 'CENTRAL_ADMIN'].includes(user.roleCode)) return 'official'
+    if (['VIEWER', 'PLANT_OPERATOR'].includes(user.roleCode)) return 'owner'
+  }
   if (user?.level != null) {
     if (user.level <= ADMIN_MAX_LEVEL) return 'admin'
     return user.level <= OFFICIAL_MENU_MAX_LEVEL ? 'official' : 'owner'

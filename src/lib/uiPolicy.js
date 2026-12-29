@@ -9,10 +9,8 @@ export function canViewDemoData(user, regions = []) {
     regions.some(region => region.is_active && ['강원특별자치도', '강원도'].includes(region.name))
 }
 
-// The requested inspector workflow is stricter than the current server permission.
-// Backend must separately remove vision:run if direct API access must also be denied.
 export function canRunVision(user) {
-  return user?.roleCode !== 'INSPECTOR' && hasPermission(user, 'vision:run')
+  return hasPermission(user, 'vision:run')
 }
 
 export function canReviewVision(user) {

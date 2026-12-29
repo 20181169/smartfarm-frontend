@@ -1,3 +1,4 @@
+import { demoEnabled } from '../lib/demoMode'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useApp } from '../context/useApp'
@@ -22,7 +23,7 @@ export default function CalendarView() {
   const cells = []
   for (let i = 0; i < firstDayIndex; i++) cells.push(null)
   for (let d = 1; d <= totalDays; d++) {
-    const baseGen = Number(plant.capacityKw) * 2.8
+    const baseGen = demoEnabled ? Number(plant.capacityKw) * 2.8 : null
     const gen = baseGen > 0 ? Math.round(baseGen + ((d * 37 + month * 19) % (baseGen * 0.5))) : null
     const rev = gen == null ? null : (gen * 0.0203).toFixed(1)
     cells.push({ day: d, gen, rev })
@@ -40,10 +41,10 @@ export default function CalendarView() {
       <div>
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {year}년 {month}월 발전량 달력
-          {plant._backend && <span className="badge badge-neutral" style={{ fontSize: 11 }}>데모</span>}
+          {demoEnabled && plant._backend && <span className="badge badge-neutral" style={{ fontSize: 11 }}>데모</span>}
         </div>
         <div className="view-sub">
-          {plant._backend
+          {!demoEnabled ? '일별 발전 이력 데이터가 제공되지 않습니다.' : plant._backend
             ? '일별 발전 이력 API 연동 전이라 예시 값입니다 · 날짜를 클릭하면 상세 일간 리포트가 표시됩니다'
             : '날짜를 클릭하면 상세 일간 리포트가 표시됩니다'}
         </div>
@@ -77,7 +78,7 @@ export default function CalendarView() {
         <div className="cal-grid" style={{ marginTop: 6 }}>
           {cells.map((c, i) =>
             c ? (
-              <button type="button" className="cal-cell" key={i} aria-label={`${year}년 ${month}월 ${c.day}일 일간 발전 리포트`} onClick={() => setSelectedDay(c)}>
+              <button type="button" className="cal-cell" key={i} disabled={!demoEnabled} aria-label={`${year}년 ${month}월 ${c.day}일 일간 발전 리포트`} onClick={() => setSelectedDay(c)}>
                 <span className="d-num">{c.day}</span>
                 <span className="d-gen">{c.gen?.toLocaleString() ?? '—'}</span>
                 <span className="d-rev">{c.rev ?? '—'}</span>
