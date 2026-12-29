@@ -176,7 +176,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => { refreshBackend() }, [refreshBackend])
 
-  const loadAccount = useCallback(async () => {
+  const loadAccount = useCallback(async (expected) => {
     const controller = new AbortController()
     account.current = controller
     const token = getToken()
@@ -184,6 +184,9 @@ export function AppProvider({ children }) {
       const me = await apiGetMe(controller.signal)
       controller.signal.throwIfAborted()
       const current = currentUser(me)
+      if (expected && (current.userId !== expected.userId || current.roleCode !== expected.roleCode)) {
+        throw new Error('선택한 계정과 로그인 정보가 다릅니다. 해당 계정으로 다시 로그인해 주세요.')
+      }
       setRestoringSession(false)
       setUser(current)
       setSessionExpired(false)
@@ -451,7 +454,7 @@ export function AppProvider({ children }) {
     setUser(u)
   }, [logout])
 
-  const apiSignIn = useCallback(async (email, password) => {
+  const apiSignIn = useCallback(async (email, password, expected) => {
     pendingLogin.current?.abort()
     const controller = new AbortController()
     pendingLogin.current = controller
@@ -460,7 +463,7 @@ export function AppProvider({ children }) {
       controller.signal.throwIfAborted()
       pendingLogin.current = null
       clearAccount()
-      return await loadAccount()
+      return await loadAccount(expected)
     } finally {
       if (pendingLogin.current === controller) pendingLogin.current = null
     }

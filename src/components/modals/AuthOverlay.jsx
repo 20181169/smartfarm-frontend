@@ -1,10 +1,16 @@
 import { demoEnabled } from '../../lib/demoMode'
-import { useState } from 'react'
-import { X, Wifi, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { X, LogIn, WifiOff, Sprout, ClipboardCheck, FileCheck2, ShieldCheck, Eye, Building2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/useApp'
 import { menuRoleOf } from '../../lib/roles'
 import { hasPermission } from '../../lib/permissions'
+import { forgetAccount, getCredential, saveAccount, savedAccounts, supportsQuickLogin } from '../../lib/quickLogin'
+
+const icons = {
+  PLANT_OPERATOR: Sprout, INSPECTOR: ClipboardCheck, ADMINISTRATIVE_ADMIN: FileCheck2,
+  CENTRAL_ADMIN: Building2, VIEWER: Eye, SYS_ADMIN: ShieldCheck,
+}
 
 // 선택한 역할은 데모 화면에서만 사용한다.
 const ROLES = demoEnabled ? [
@@ -17,33 +23,62 @@ const ROLES = demoEnabled ? [
 export default function AuthOverlay({ onClose, notice = '' }) {
   const { apiSignIn, login } = useApp()
   const navigate = useNavigate()
+  const dialog = useRef(null)
+  useEffect(() => {
+    const modal = dialog.current
+    modal.showModal()
+    modal.querySelector('input[type=email]').focus()
+    return () => modal.close()
+  }, [])
   const [roleKey, setRoleKey] = useState(ROLES[0]?.key)
   const role = ROLES.find((r) => r.key === roleKey)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [loading, setLoading] = useState(false)
+  const [accounts, setAccounts] = useState(savedAccounts)
+  const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
 
   const pickRole = (r) => { setRoleKey(r.key); setError('') }
   // 관리자·감독관은 종합대시보드, 발전사업자는 현재상태로 시작 (통합 버전과 동일)
   const goHome = (u) => navigate((u.roleCode === 'VIEWER' || menuRoleOf(u) !== 'owner') && hasPermission(u, 'plant:read') ? '/oversight' : '/')
 
-  const doLogin = async (e) => {
-    e.preventDefault()
+  const doLogin = async (account) => {
+    if (loading) return
     setError('')
     setLoading(true)
     try {
-      const u = await apiSignIn(email, pw)
+      const credential = account ? await getCredential() : null
+      if (account && !credential) {
+        setError('저장된 계정을 선택하거나 이메일과 비밀번호로 로그인해 주세요.')
+        return
+      }
+      const u = await apiSignIn(credential?.id ?? email.trim(), credential?.password ?? pw, account)
+      if (!account && remember) {
+        saveAccount(u, email.trim(), pw).catch(() => {
+          // A browser may decline password storage without affecting the login.
+        })
+      }
       goHome(u)
       onClose()
     } catch (err) {
       setError(
-        err.status === 0 ? '백엔드에 연결할 수 없습니다. 아래 데모로 입장하세요.'
+        err.status === 0 ? '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
           : err.status === 401 ? '이메일 또는 비밀번호가 올바르지 않습니다.'
             : err.message || '로그인에 실패했습니다.'
       )
     } finally {
       setLoading(false)
+    }
+  }
+
+  const removeShortcut = roleCode => {
+    try {
+      forgetAccount(roleCode)
+      setAccounts(savedAccounts())
+      setError('')
+    } catch {
+      setError('바로 로그인 항목을 삭제할 수 없습니다. 브라우저 저장소 설정을 확인해 주세요.')
     }
   }
 
@@ -54,14 +89,21 @@ export default function AuthOverlay({ onClose, notice = '' }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ maxWidth: 460 }}>
+    <dialog ref={dialog} className="modal auth-dialog" aria-labelledby="login-title"
+      onCancel={event => {
+        event.preventDefault()
+        if (!loading) onClose()
+      }}
+      onClick={event => {
+        if (event.target === dialog.current && !loading) onClose()
+      }}>
+      <div>
         <div style={{ textAlign: 'center', position: 'relative' }}>
-          <button className="modal-close" aria-label="닫기" onClick={onClose} style={{ position: 'absolute', top: -4, right: -4 }}><X /></button>
+          <button className="modal-close" aria-label="닫기" disabled={loading} onClick={onClose} style={{ position: 'absolute', top: -4, right: -4 }}><X /></button>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 6 }}>
-            <h2 style={{ fontSize: 17, fontWeight: 800 }}>K 에너지 솔루션</h2>
+            <h2 id="login-title">로그인</h2>
           </div>
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-3)', fontWeight: 600 }}>사용자 권한(Role)별 맞춤 관제 플랫폼</p>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-3)', fontWeight: 600 }}>K 에너지 솔루션</p>
         </div>
 
         {demoEnabled && <>
@@ -92,21 +134,40 @@ export default function AuthOverlay({ onClose, notice = '' }) {
           </div>
         </>}
         {(error || notice) && (
-          <div style={{ background: 'var(--terracotta-soft)', color: 'var(--terracotta)', fontSize: 12, fontWeight: 600, padding: '8px 11px', borderRadius: 8, marginBottom: 12, lineHeight: 1.5 }}>{error || notice}</div>
+          <div role="alert" style={{ background: 'var(--terracotta-soft)', color: 'var(--terracotta)', fontSize: 12, fontWeight: 600, padding: '8px 11px', borderRadius: 8, marginBottom: 12, lineHeight: 1.5 }}>{error || notice}</div>
         )}
 
-        <form onSubmit={doLogin}>
+        {accounts.length > 0 && <section className="quick-login" aria-label="바로 로그인">
+          <h3>바로 로그인</h3>
+          {accounts.map(account => {
+            const Icon = icons[account.roleCode]
+            return <div key={account.roleCode} className="quick-login-row">
+              <button type="button" className="icon-btn" disabled={loading} onClick={() => doLogin(account)}>
+                <Icon aria-hidden="true" /> {account.label} <LogIn aria-hidden="true" />
+              </button>
+              <button type="button" className="modal-close" disabled={loading}
+                aria-label={account.label + ' 바로 로그인 삭제'} onClick={() => removeShortcut(account.roleCode)}>
+                <X aria-hidden="true" />
+              </button>
+            </div>
+          })}
+        </section>}
+        <form onSubmit={event => { event.preventDefault(); doLogin() }}>
           <p className="text-muted">계정에 부여된 권한으로 로그인합니다. 다른 역할은 해당 계정으로 다시 로그인해 주세요.</p>
           <div className="field">
-            <label>이메일</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" placeholder="이메일 입력" />
+            <label htmlFor="login-email">이메일</label>
+            <input id="login-email" name="email" autoFocus disabled={loading} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" placeholder="이메일 입력" />
           </div>
           <div className="field">
-            <label>비밀번호</label>
-            <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" placeholder="비밀번호 입력" />
+            <label htmlFor="login-password">비밀번호</label>
+            <input id="login-password" name="password" disabled={loading} type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" placeholder="비밀번호 입력" />
           </div>
+          {supportsQuickLogin() && <label className="check quick-login-opt">
+            <input type="checkbox" checked={remember} disabled={loading} onChange={event => setRemember(event.target.checked)} />
+            개인 기기에서 바로 로그인 사용
+          </label>}
           <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', justifyContent: 'center', padding: 12, fontSize: 14, marginTop: 4, opacity: loading ? 0.7 : 1 }}>
-            <Wifi /> {loading ? '연결 중…' : '관제 시스템 접속 (백엔드)'}
+            <LogIn /> {loading ? '로그인 중…' : '로그인'}
           </button>
         </form>
 
@@ -119,6 +180,6 @@ export default function AuthOverlay({ onClose, notice = '' }) {
           </button>
         </>}
       </div>
-    </div>
+    </dialog>
   )
 }

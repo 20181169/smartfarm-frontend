@@ -57,24 +57,27 @@ export default function Layout() {
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [navOpen])
-  const [authOpen, setAuthOpen] = useState(false)
+  const [authDismissed, setAuthDismissed] = useState(false)
 
   // 로그인 만료로 자동 로그아웃되면 로그인 창을 만료 안내와 함께 띄운다
-  const showAuth = authOpen || sessionExpired
+  const showAuth = !user && (!authDismissed || sessionExpired)
+  useEffect(() => {
+    if (user) setAuthDismissed(false)
+  }, [user])
   const closeAuth = () => {
-    setAuthOpen(false)
+    setAuthDismissed(true)
     clearSessionExpired()
   }
 
   if (restoringSession) return <p role="status">로그인 정보를 확인하고 있습니다.</p>
   return (
     <div className={hasWorkSidebar(user) ? 'app-shell work-shell' : 'app-shell'}>
-      <TopHeader navOpen={navOpen} navToggleRef={navToggleRef} onToggleNav={() => setNavOpen((v) => !v)} onOpenAuth={() => setAuthOpen(true)} workspace={workspace} onWorkspaceChange={changeWorkspace} workspaceDisabled={restoringSession} />
+      <TopHeader navOpen={navOpen} navToggleRef={navToggleRef} onToggleNav={() => setNavOpen((v) => !v)} onOpenAuth={() => setAuthDismissed(false)} workspace={workspace} onWorkspaceChange={changeWorkspace} workspaceDisabled={restoringSession} />
       <ReviewCountsProvider>
         {(user || demoEnabled) && <Sidebar area={workspace} open={navOpen} onClose={() => setNavOpen(false)} />}
         <main className="main">
           {user?.source === 'api' && !user.permissionsLoaded && <div className="card" role="alert">서버에서 권한 목록을 받지 못했습니다. 권한 연동이 필요한 기능은 사용할 수 없습니다. 백엔드 업데이트 후 다시 로그인해 주세요.</div>}
-          {!user && !demoEnabled ? <button type="button" className="btn-primary" onClick={() => setAuthOpen(true)}>로그인</button> : <Outlet />}
+          {!user && !demoEnabled ? <button type="button" className="btn-primary" onClick={() => setAuthDismissed(false)}>로그인</button> : <Outlet />}
         </main>
       </ReviewCountsProvider>
       {showAuth && (

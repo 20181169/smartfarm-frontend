@@ -25,7 +25,15 @@ async function run() {
       let failHistory = false, updated = false
       page.setDefaultTimeout(8000)
       page.on('pageerror', error => errors.push(error.message))
-      await page.addInitScript(() => localStorage.setItem('dongyang_token', 'fixture'))
+      let loginCount = 0
+      let accountId = role
+      await page.addInitScript(() => {
+        localStorage.setItem('dongyang_token', 'fixture')
+        // Use an in-memory stand-in for the browser password manager.
+        let saved
+        navigator.credentials.store = async credential => { saved = credential }
+        navigator.credentials.get = async () => saved
+      })
       await context.route('**/*', async route => {
         const request = route.request()
         const url = new URL(request.url())
@@ -36,6 +44,11 @@ async function run() {
           if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return route.abort()
           return route.fulfill({ path: file })
         }
+        if (uri === '/api/v1/auth/login' && request.method() === 'POST') {
+          assert.deepEqual(request.postDataJSON(), { email: 'user@fixture.local', password: 'fake-password' })
+          loginCount++
+          return route.fulfill({ json: { access_token: 'fixture-token' } })
+        }
         if (request.method() !== 'GET') { writes.push(uri); return route.abort() }
         if (/^\/api\/v1\/(roles|permissions|users|user-scopes)(\/|$)/.test(uri)) {
           protectedRequests.push(uri)
@@ -44,7 +57,7 @@ async function run() {
         const plant_id = url.searchParams.get('plant_id')
         const respond = data => route.fulfill({ json: { data } })
         const list = items => respond({ items, total: items.length })
-        if (uri.endsWith('/auth/me')) return respond({ user_id: role, role_code: role, role_name: role, name: '테스트', permissions })
+        if (uri.endsWith('/auth/me')) return respond({ user_id: accountId, role_code: role, role_name: role, name: '테스트', permissions })
         if (uri.endsWith('/plants')) return list(plants)
         if (uri.endsWith('/overview')) {
           const id = uri.split('/').at(-2)
@@ -199,9 +212,40 @@ async function run() {
       assert.doesNotMatch(await page.locator('main').innerText(), /데모|샘플|NaN|undefined|Infinity/)
       assert.equal(await page.locator('main canvas').count(), 0)
       await page.getByRole('button', { name: '로그아웃' }).click()
+      const login = page.getByRole('dialog', { name: '로그인' })
+      await login.waitFor()
+      await page.keyboard.press('Escape')
+      await login.waitFor({ state: 'hidden' })
       await page.locator('main').getByRole('button', { name: '로그인' }).click()
       await page.locator('input[type=email]').waitFor()
       assert.equal(await page.getByText('데모 역할 선택').count(), 0)
+      if (role === 'INSPECTOR') {
+        await page.setViewportSize({ width: 390, height: 844 })
+        const shortcut = login.getByRole('button', { name: '현장점검자', exact: true })
+        assert.equal(await shortcut.count(), 0)
+        await login.getByLabel('이메일', { exact: true }).fill('user@fixture.local')
+        await login.getByLabel('비밀번호', { exact: true }).fill('fake-password')
+        await login.getByRole('checkbox', { name: '개인 기기에서 바로 로그인 사용' }).check()
+        await login.getByRole('button', { name: '로그인', exact: true }).click()
+        const logout = page.getByRole('button', { name: '로그아웃', exact: true })
+        await logout.waitFor()
+        await logout.click()
+        await shortcut.waitFor()
+        assert.ok(await login.evaluate(el => el.scrollWidth <= el.clientWidth))
+        const saved = await page.evaluate(() => localStorage.getItem('dongyang_quick_login'))
+        assert.deepEqual(JSON.parse(saved), { INSPECTOR: role })
+        await shortcut.click()
+        await logout.waitFor()
+        assert.equal(loginCount, 2)
+        await logout.click()
+        accountId = 'another-account'
+        await shortcut.click()
+        await login.getByText(/선택한 계정과 로그인 정보가 다릅니다/).waitFor()
+        assert.equal(await logout.count(), 0)
+        assert.equal(await page.evaluate(() => localStorage.getItem('dongyang_token')), null)
+        await login.getByRole('button', { name: '현장점검자 바로 로그인 삭제' }).click()
+        assert.equal(await shortcut.count(), 0)
+      }
       assert.deepEqual(protectedRequests, [])
       assert.deepEqual(errors, [])
       assert.deepEqual(writes, [])
