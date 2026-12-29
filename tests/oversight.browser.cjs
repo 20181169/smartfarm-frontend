@@ -245,6 +245,36 @@ async function run() {
         assert.equal(await page.evaluate(() => localStorage.getItem('dongyang_token')), null)
         await login.getByRole('button', { name: '현장점검자 바로 로그인 삭제' }).click()
         assert.equal(await shortcut.count(), 0)
+
+        // Credentials saved before the app offered role shortcuts can be used directly.
+        accountId = role
+        const savedLogin = login.getByRole('button', { name: '저장된 계정으로 로그인', exact: true })
+        await savedLogin.click()
+        await logout.waitFor()
+        assert.equal(loginCount, 4)
+        await logout.click()
+        await shortcut.waitFor()
+        await login.getByRole('button', { name: '현장점검자 바로 로그인 삭제' }).click()
+        await page.evaluate(() => { navigator.credentials.get = async () => null })
+        await savedLogin.click()
+        await login.getByText(/저장된 계정을 찾지 못했습니다/).waitFor()
+        assert.equal(loginCount, 4)
+        assert.equal(await shortcut.count(), 0)
+      }
+      if (role === 'VIEWER') {
+        // Browsers without PasswordCredential still support form autofill.
+        await login.getByRole('button', { name: '닫기' }).click()
+        await page.evaluate(() => { window.PasswordCredential = undefined })
+        await page.locator('main').getByRole('button', { name: '로그인' }).click()
+        await login.getByText(/자동완성|브라우저에 저장한 계정/).waitFor()
+        await login.evaluate(el => {
+          el.querySelector('input[type=email]').value = 'user@fixture.local'
+          el.querySelector('input[type=password]').value = 'fake-password'
+        })
+        await login.getByRole('button', { name: '로그인', exact: true }).click()
+        await page.getByRole('button', { name: '로그아웃', exact: true }).waitFor()
+        assert.equal(loginCount, 1)
+        assert.equal(await page.evaluate(() => localStorage.getItem('dongyang_quick_login')), null)
       }
       assert.deepEqual(protectedRequests, [])
       assert.deepEqual(errors, [])

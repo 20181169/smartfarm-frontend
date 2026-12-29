@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/useApp'
 import { menuRoleOf } from '../../lib/roles'
 import { hasPermission } from '../../lib/permissions'
-import { forgetAccount, getCredential, saveAccount, savedAccounts, supportsQuickLogin } from '../../lib/quickLogin'
+import { forgetAccount, getCredential, rememberAccount, saveAccount, savedAccounts, supportsQuickLogin } from '../../lib/quickLogin'
 
 const icons = {
   PLANT_OPERATOR: Sprout, INSPECTOR: ClipboardCheck, ADMINISTRATIVE_ADMIN: FileCheck2,
@@ -32,8 +32,7 @@ export default function AuthOverlay({ onClose, notice = '' }) {
   }, [])
   const [roleKey, setRoleKey] = useState(ROLES[0]?.key)
   const role = ROLES.find((r) => r.key === roleKey)
-  const [email, setEmail] = useState('')
-  const [pw, setPw] = useState('')
+  const form = useRef(null)
   const [loading, setLoading] = useState(false)
   const [accounts, setAccounts] = useState(savedAccounts)
   const [remember, setRemember] = useState(false)
@@ -43,19 +42,29 @@ export default function AuthOverlay({ onClose, notice = '' }) {
   // 관리자·감독관은 종합대시보드, 발전사업자는 현재상태로 시작 (통합 버전과 동일)
   const goHome = (u) => navigate((u.roleCode === 'VIEWER' || menuRoleOf(u) !== 'owner') && hasPermission(u, 'plant:read') ? '/oversight' : '/')
 
-  const doLogin = async (account) => {
+  const doLogin = async (account, useSaved = false) => {
     if (loading) return
     setError('')
     setLoading(true)
     try {
-      const credential = account ? await getCredential() : null
-      if (account && !credential) {
-        setError('저장된 계정을 선택하거나 이메일과 비밀번호로 로그인해 주세요.')
+      // Browser autofill can populate the fields without firing React change events.
+      const fields = new FormData(form.current)
+      const credential = useSaved ? await getCredential() : null
+      const email = (credential?.id ?? fields.get('email')).trim()
+      const password = credential?.password ?? fields.get('password')
+      if (!email || !password) {
+        setError('저장된 계정을 찾지 못했습니다. 이메일 입력란에서 자동완성을 선택하거나 직접 로그인해 주세요.')
         return
       }
-      const u = await apiSignIn(credential?.id ?? email.trim(), credential?.password ?? pw, account)
-      if (!account && remember) {
-        saveAccount(u, email.trim(), pw).catch(() => {
+      const u = await apiSignIn(email, password, account)
+      if (useSaved && !account && credential) {
+        try {
+          rememberAccount(u)
+        } catch {
+          // A blocked browser storage must not prevent a successful sign-in.
+        }
+      } else if (!useSaved && remember) {
+        saveAccount(u, email, password).catch(() => {
           // A browser may decline password storage without affecting the login.
         })
       }
@@ -137,12 +146,12 @@ export default function AuthOverlay({ onClose, notice = '' }) {
           <div role="alert" style={{ background: 'var(--terracotta-soft)', color: 'var(--terracotta)', fontSize: 12, fontWeight: 600, padding: '8px 11px', borderRadius: 8, marginBottom: 12, lineHeight: 1.5 }}>{error || notice}</div>
         )}
 
-        {accounts.length > 0 && <section className="quick-login" aria-label="바로 로그인">
+        {supportsQuickLogin() && <section className="quick-login" aria-label="바로 로그인">
           <h3>바로 로그인</h3>
           {accounts.map(account => {
             const Icon = icons[account.roleCode]
             return <div key={account.roleCode} className="quick-login-row">
-              <button type="button" className="icon-btn" disabled={loading} onClick={() => doLogin(account)}>
+              <button type="button" className="icon-btn" disabled={loading} onClick={() => doLogin(account, true)}>
                 <Icon aria-hidden="true" /> {account.label} <LogIn aria-hidden="true" />
               </button>
               <button type="button" className="modal-close" disabled={loading}
@@ -151,16 +160,23 @@ export default function AuthOverlay({ onClose, notice = '' }) {
               </button>
             </div>
           })}
+          <button type="button" className="icon-btn saved-login" disabled={loading}
+            onClick={() => doLogin(undefined, true)}>
+            <LogIn aria-hidden="true" /> 저장된 계정으로 로그인
+          </button>
+          {accounts.length === 0 && <p className="text-muted">개인 기기에서 저장된 계정으로 로그인하면 다음부터 역할별 버튼이 표시됩니다.</p>}
         </section>}
-        <form onSubmit={event => { event.preventDefault(); doLogin() }}>
-          <p className="text-muted">계정에 부여된 권한으로 로그인합니다. 다른 역할은 해당 계정으로 다시 로그인해 주세요.</p>
+        <form ref={form} onSubmit={event => { event.preventDefault(); doLogin() }}>
+          {!supportsQuickLogin() && <p className="text-muted">
+            이메일 입력란에서 브라우저에 저장한 계정을 선택한 뒤 로그인하세요.
+          </p>}
           <div className="field">
             <label htmlFor="login-email">이메일</label>
-            <input id="login-email" name="email" autoFocus disabled={loading} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" placeholder="이메일 입력" />
+            <input id="login-email" name="email" autoFocus disabled={loading} type="email" required autoComplete="username" placeholder="이메일 입력" />
           </div>
           <div className="field">
             <label htmlFor="login-password">비밀번호</label>
-            <input id="login-password" name="password" disabled={loading} type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" placeholder="비밀번호 입력" />
+            <input id="login-password" name="password" disabled={loading} type="password" required autoComplete="current-password" placeholder="비밀번호 입력" />
           </div>
           {supportsQuickLogin() && <label className="check quick-login-opt">
             <input type="checkbox" checked={remember} disabled={loading} onChange={event => setRemember(event.target.checked)} />

@@ -34,6 +34,11 @@ export async function saveAccount(user, email, password) {
   if (!Object.hasOwn(roles, user.roleCode)) return
   const credential = new PasswordCredential({ id: email, password, name: roles[user.roleCode] })
   await navigator.credentials.store(credential)
+  rememberAccount(user)
+}
+
+export function rememberAccount(user) {
+  if (!Object.hasOwn(roles, user.roleCode)) return
   const accounts = savedAccounts().filter(a => a.roleCode !== user.roleCode && a.userId !== user.userId)
   updateAccounts([...accounts, user])
 }
