@@ -146,7 +146,7 @@ export default function OversightView() {
         <div className="view-title" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <ShieldCheck size={20} /> 발전소 통합관제
           {isBackend
-            ? <span className="badge badge-active" style={{ fontSize: 11 }}>{user?.source === 'preview' ? '샘플 발전소' : '백엔드 발전소'}</span>
+            ? <span className="badge badge-active" style={{ fontSize: 11 }}>{user.roleName || '통합관제'}</span>
             : <span className="badge badge-neutral" style={{ fontSize: 11 }}>데모 데이터</span>}
         </div>
         <div className="view-sub">
@@ -157,8 +157,6 @@ export default function OversightView() {
         </div>
       </div>
 
-      {isBackend && plant?._backend && hasPermission('farming_plan:read') && hasPermission('farming_assessment:read') && hasPermission('report:read') &&
-        <AssessmentQueue key={plantId} plantId={plantId} plantName={plant.name} />}
       {isBackend ? <OversightPlants /> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
           {DEMO_KPIS.map((k) => {
@@ -177,6 +175,9 @@ export default function OversightView() {
           })}
         </div>
       )}
+
+      {isBackend && plant?._backend && hasPermission('farming_plan:read') && hasPermission('farming_assessment:read') && hasPermission('report:read') &&
+        <AssessmentQueue key={plantId} plantId={plantId} plantName={plant.name} />}
 
       {/* 지도 */}
       {user?.source !== 'preview' && <div className="card">
@@ -210,7 +211,7 @@ export default function OversightView() {
 
       {isBackend && <ReviewerTasks />}
       {/* 우선 확인 대상 + 정기점검 (영농이행 = 데모. 백엔드 소스에선 미제공 안내) */}
-      <div className="grid grid-3 oversight-inspections">
+      {!isBackend && <div className="grid grid-3 oversight-inspections">
         <div className="card">
           <div className="card-header">
             <span className="card-title"><ListChecks /> 우선 확인 대상</span>
@@ -268,7 +269,7 @@ export default function OversightView() {
             </div>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

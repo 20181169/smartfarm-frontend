@@ -83,6 +83,36 @@ a.review-card:hover, a.review-card:focus-visible, .oversight-grid button:hover,
   margin-bottom: 16px;
 }
 
+[data-level="normal"] { --plant-bg: #e6f3e9; --plant-border: #bfdbc6; --plant-ink: #216b43; }
+[data-level="warning"] { --plant-bg: #fff2ce; --plant-border: #e8d394; --plant-ink: #855d0d; }
+[data-level="error"] { --plant-bg: #fbe3e2; --plant-border: #e8b7b4; --plant-ink: #a93633; }
+[data-level="unknown"] { --plant-bg: #f1f3f5; --plant-border: #d3dae0; --plant-ink: #4f6070; }
+
+.oversight-summary h2 { font-size: 14px; color: var(--text-2); }
+.oversight-summary strong { font-size: 26px; color: #193e2c; }
+.oversight-summary progress { width: 100%; height: 7px; accent-color: var(--sage); }
+.condition-counts { display: flex; gap: 6px; flex-wrap: wrap; }
+.plant-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--plant-bg);
+  border: 1px solid var(--plant-border);
+  color: var(--plant-ink);
+  border-radius: 6px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.plant-status i { background: currentColor; height: 8px; width: 8px; border-radius: 50%; }
+.oversight-filters button { padding: 7px 10px; min-height: 38px; }
+.oversight-filters .plant-status { padding: 0; border: none; background: transparent; }
+.oversight-filters .input { flex: 1 1 190px; min-width: 0; max-width: 100%; margin-left: auto; }
+.oversight-filters select { max-width: 100%; }
+.oversight-filters button[aria-pressed="true"] .plant-status { color: inherit; }
 .oversight-filters button[aria-pressed="true"] {
   background: var(--sage);
   color: var(--on-accent);
@@ -93,7 +123,31 @@ a.review-card:hover, a.review-card:focus-visible, .oversight-grid button:hover,
 }
 
 .oversight-grid strong { font-size: 17px; }
-.oversight-grid span { font-size: 13px; color: var(--text-2); }
+.oversight-grid button, .detail-hero {
+  background: var(--plant-bg);
+  border: 1px solid var(--plant-border);
+  border-radius: 12px;
+}
+.oversight-grid button { gap: 7px; align-content: start; }
+.oversight-grid button > .plant-power { justify-content: space-between; }
+.oversight-grid button[aria-pressed="true"] { outline-color: var(--plant-ink); }
+.oversight-grid button > span { font-size: 13px; color: var(--text-2); }
+.oversight-grid button > .plant-title { color: var(--text); align-items: flex-start; }
+.oversight-grid .plant-title .plant-status { background: #ffffff96; }
+.oversight-grid small { font-size: 12px; margin-top: -4px; }
+.oversight-grid button > .plant-power { margin-top: 8px; flex-wrap: wrap; }
+.plant-power b { font-size: 25px; font-variant-numeric: tabular-nums; color: #193e2c; letter-spacing: -0.04em; }
+.oversight-grid .plant-divider { padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--plant-border); }
+.oversight-plants .data td:first-child { border-left: 4px solid var(--plant-ink); }
+.oversight-plants .data tbody tr:has([aria-pressed="true"]) td { background: var(--plant-bg); }
+.oversight-plants .data small { display: block; font-size: 11px; font-weight: 400; }
+.oversight-plants .data .icon-btn { text-align: left; }
+.oversight-detail { scroll-margin-top: 110px; }
+.plant-filter-title { margin-bottom: 10px; font-size: 14px; }
+.detail-hero { padding: 14px; margin-bottom: 16px; }
+.detail-hero .workflow-card-heading { margin-bottom: 0; }
+.detail-hero p { margin: 4px 0 10px; }
+.detail-hero .plant-status { background: #ffffff96; }
 .oversight-plants .data th button { color: inherit; font: inherit; white-space: nowrap; }
 .oversight-detail section { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
 .oversight-detail h3 { font-size: 15px; margin-bottom: 10px; }

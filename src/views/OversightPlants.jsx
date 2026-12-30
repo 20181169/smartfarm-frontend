@@ -1,42 +1,61 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight, LayoutGrid, List, X } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import { loadPlantStatus, loadPowerHistory } from '../lib/oversight'
+import { conditionLabels, plantCondition, loadPlantStatus, loadPowerHistory } from '../lib/oversight'
 import { REVIEW_CHANGED } from '../lib/api'
 import { workflowPath, workflowTime } from '../lib/workflow'
 import { QueryStatus, useWorkflowQuery } from '../components/WorkflowUI'
-import { ReviewCards } from '../components/ReviewQueue'
+import { ReviewCards, useQueue } from '../components/ReviewQueue'
 import { PowerHistoryChart } from '../components/charts'
 import PagedList from '../components/PagedList'
 import './OversightPlants.css'
 
 const columns = [
-  ['name', '발전소명'], ['status', '계측 상태'], ['power', '현재 출력'], ['daily', '금일 발전량'], ['rate', '영농 이행률'],
+  ['name', '발전소명'], ['level', '종합 상태'], ['power', '현재 출력'], ['capacity', '설비 용량'],
+  ['daily', '금일 발전량'], ['generation', '발전 상태'], ['agriculture', '영농 상태'], ['rate', '영농 이행률'],
 ]
+const severity = { normal: 0, unknown: 1, warning: 2, error: 3 }
 const number = (value, unit) => value == null ? '—' : value.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + ' ' + unit
 const percent = ({ total, fulfilled }) => total ? fulfilled * 100 / total : null
 const rate = row => row.farming ? percent(row.farming) : null
-const display = row => [row.plant.name, row.status, number(row.power, 'kW'), number(row.daily, 'kWh'), row.farmingFailed ? '조회 실패' : number(rate(row), '%')]
+const farmingRate = row => row.farmingFailed ? '조회 실패' : number(rate(row), '%')
+
+function Status({ level, children }) {
+  return <span className="plant-status" data-level={level}>
+    <i aria-hidden="true" />{children || conditionLabels[level]}
+  </span>
+}
 
 function Summary({ rows, loading }) {
-  const allPower = rows.length && rows.every(row => row.power != null)
-  const allFarming = rows.length && rows.every(row => row.farming)
-  const power = allPower ? rows.reduce((sum, row) => sum + row.power, 0) : null
-  const farming = allFarming ? rows.reduce((sum, row) => ({
+  const sum = (key, unit) => {
+    const measured = rows.filter(row => row[key] != null)
+    if (!measured.length) return '집계 미제공'
+    const total = measured.reduce((value, row) => value + row[key], 0)
+    const scope = measured.length < rows.length ? ' · ' + measured.length + '/' + rows.length + '곳' : ''
+    return number(total, unit) + scope
+  }
+  const farming = rows.length && rows.every(row => row.farming) ? rows.reduce((sum, row) => ({
     total: sum.total + row.farming.total, fulfilled: sum.fulfilled + row.farming.fulfilled,
   }), { total: 0, fulfilled: 0 }) : null
-  const metrics = [
-    ['현재 총 발전 출력', allPower ? number(power, 'kW') : '집계 미제공', '전체 발전소 기준'],
-    ['영농 이행률', farming?.total ? number(percent(farming), '%') : farming ? '계획 없음' : '집계 미제공',
-      farming ? '올해 이행 판정 ' + farming.fulfilled + '건 / 전체 계획 ' + farming.total + '건' : '올해 전체 계획 중 이행 판정 비율'],
-    ['발전소 상태', rows.length + '곳', '계측 중 ' + rows.filter(row => row.status === '계측 중').length + '곳 · 그 외 ' + rows.filter(row => row.status !== '계측 중').length + '곳'],
-  ]
+  const counts = Object.keys(conditionLabels).map(level => [level, rows.filter(row => row.level === level).length])
   return <section className="oversight-summary" aria-label="발전소 요약">
-    {metrics.map(([title, value, description]) => <div className="card" key={title}>
-      <h2>{title}</h2><strong>{loading ? '조회 중' : value}</strong>
-      <small>{loading ? '발전소 자료 확인 중' : description}</small>
-    </div>)}
+    <div className="card">
+      <h2>현재 총 발전 출력</h2>
+      <strong>{loading ? '조회 중' : sum('power', 'kW')}</strong>
+      <small>금일 누적 {sum('daily', 'kWh')}</small>
+    </div>
+    <div className="card">
+      <h2>전체 영농 이행률</h2>
+      <strong>{loading ? '조회 중' : farming?.total ? number(percent(farming), '%') : farming ? '계획 없음' : '집계 미제공'}</strong>
+      {farming?.total > 0 && <progress value={farming.fulfilled} max={farming.total} aria-label="영농 이행률" />}
+      <small>{farming ? '올해 이행 판정 ' + farming.fulfilled + '건 / 전체 계획 ' + farming.total + '건' : '올해 전체 계획 기준'}</small>
+    </div>
+    <div className="card">
+      <h2>소속 발전소</h2><strong>{loading ? '조회 중' : rows.length + '개소'}</strong>
+      <div className="condition-counts">{counts.map(([level, count]) =>
+        (level !== 'unknown' || count > 0) && <Status key={level} level={level}>{conditionLabels[level]} {count}</Status>)}</div>
+    </div>
   </section>
 }
 
@@ -62,13 +81,22 @@ function Detail({ row, close }) {
   const { hasPermission } = useApp()
   const { plant, info, farming, status } = row
   const cameras = info?.devices?.cameras
-  return <aside className="card oversight-detail" aria-label="발전소 상세">
-    <div className="workflow-card-heading"><h2>{plant.name}</h2>
-      <button className="icon-btn" aria-label="발전소 상세 닫기" onClick={close}><X size={17} /></button>
+  const detail = useRef(null)
+  useEffect(() => {
+    detail.current.focus({ preventScroll: true })
+    detail.current.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return <aside ref={detail} tabIndex={-1} className="card oversight-detail" aria-label="발전소 상세">
+    <div className="detail-hero" data-level={row.level}>
+      <div className="workflow-card-heading"><h2>{plant.name}</h2>
+        <button className="icon-btn" aria-label="발전소 상세 닫기" onClick={close}><X size={17} /></button>
+      </div>
+      <p className="text-muted">{plant.address || '주소 미등록'}</p>
+      <Status level={row.level}>종합 상태 · {conditionLabels[row.level]}</Status>
     </div>
-    <p className="text-muted">{plant.address || '주소 미등록'}</p>
     <dl className="oversight-values">
-      <div><dt>계측 상태</dt><dd>{status}</dd></div>
+      <div><dt>영농 상태</dt><dd><Status level={row.agriculture.level}>{row.agriculture.label}</Status></dd></div>
+      <div><dt>계측 상태</dt><dd><Status level={row.generation.level}>{status}</Status></dd></div>
       <div><dt>설비 용량</dt><dd>{number(plant.capacityKw, 'kW')}</dd></div>
       <div><dt>현재 출력</dt><dd>{number(row.power, 'kW')}</dd></div>
       <div><dt>금일 발전량</dt><dd>{number(row.daily, 'kWh')}</dd></div>
@@ -86,59 +114,111 @@ function Detail({ row, close }) {
   </aside>
 }
 
+function PlantCard({ row, selected, select }) {
+  const { plant, level, generation, agriculture } = row
+  return <button type="button" data-level={level} aria-pressed={selected} onClick={select}>
+    <span className="plant-title"><strong>{plant.name}</strong><Status level={level} /></span>
+    <small>{plant.address || '주소 미등록'}</small>
+    <span className="plant-power">현재 출력 <b>{number(row.power, 'kW')}</b></span>
+    <span>금일 발전량 <b>{number(row.daily, 'kWh')}</b></span>
+    <span className="plant-divider">발전 상태 <Status level={generation.level}>{generation.label}</Status></span>
+    <span>영농 상태 <Status level={agriculture.level}>{agriculture.label}</Status></span>
+    <span>영농 이행률 <b>{farmingRate(row)}</b></span>
+  </button>
+}
+
+function PlantTable({ items, selected, select, sort, setSort }) {
+  return <div className="table-wrap" role="region" aria-label="발전소 운영 현황 테이블" tabIndex={0}>
+    <table className="data"><thead><tr>{columns.map(([key, title]) =>
+      <th key={key} aria-sort={key === sort.key ? sort.direction === 1 ? 'ascending' : 'descending' : undefined}>
+        <button onClick={() => setSort({ key, direction: sort.key === key ? -sort.direction : 1 })}>
+          {title}{sort.key === key ? sort.direction === 1 ? ' ↑' : ' ↓' : ''}
+        </button>
+      </th>)}</tr></thead>
+      <tbody>{items.map(row => <tr key={row.plant.id} data-level={row.level}>
+        <td><button className="icon-btn" aria-pressed={selected === row.plant.id} onClick={event => select(row, event)}>
+          <span>{row.plant.name}<small>{row.plant.address}</small></span><ChevronRight size={14} />
+        </button></td>
+        <td><Status level={row.level} /></td>
+        <td>{number(row.power, 'kW')}</td><td>{number(row.plant.capacityKw, 'kW')}</td><td>{number(row.daily, 'kWh')}</td>
+        <td><Status level={row.generation.level}>{row.generation.label}</Status></td>
+        <td><Status level={row.agriculture.level}>{row.agriculture.label}</Status></td>
+        <td>{farmingRate(row)}{row.farming && <small>{row.farming.fulfilled}/{row.farming.total}건</small>}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function sortValue(row, key) {
+  if (key === 'name') return row.plant.name
+  if (key === 'capacity') return row.plant.capacityKw
+  if (key === 'rate') return rate(row)
+  if (key === 'level') return severity[row.level]
+  if (key === 'generation' || key === 'agriculture') return severity[row[key].level]
+  return row[key]
+}
+
 function PlantList({ rows }) {
-  const [filter, setFilter] = useState('')
+  const [params, setParams] = useSearchParams()
+  const status = params.get('status')
+  const filter = Object.hasOwn(conditionLabels, status) || ['attention', 'farming'].includes(status) ? status : ''
   const [search, setSearch] = useState('')
   const [mode, setMode] = useState('card')
   const [sort, setSort] = useState({ key: 'name', direction: 1 })
   const [selected, setSelected] = useState('')
-  const visible = rows.filter(row => (!filter || row.status === filter) &&
+  const matches = (row, key) => !key || row.level === key ||
+    (key === 'attention' && ['warning', 'error'].includes(row.level)) ||
+    (key === 'farming' && ['warning', 'error'].includes(row.agriculture.level))
+  const visible = rows.filter(row => matches(row, filter) &&
     [row.plant.name, row.plant.address].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
-  const value = row => sort.key === 'name' ? row.plant.name : sort.key === 'rate' ? rate(row) : row[sort.key]
   visible.sort((a, b) => {
-    const left = value(a), right = value(b)
+    const left = sortValue(a, sort.key), right = sortValue(b, sort.key)
     if (left == null || right == null) return Number(left == null) - Number(right == null)
     return sort.direction * (typeof left === 'number' ? left - right : left.localeCompare(right, 'ko'))
   })
   const detail = visible.find(row => row.plant.id === selected)
-  const statuses = [...new Set(rows.map(row => row.status))]
-  const select = row => setSelected(row.plant.id)
+  const filters = { '': '전체', ...conditionLabels }
+  const trigger = useRef(null)
+  const select = (row, event) => {
+    trigger.current = event.currentTarget
+    setSelected(row.plant.id)
+  }
+  const close = () => {
+    setSelected('')
+    trigger.current?.focus()
+  }
   return <div className={detail ? 'oversight-split' : ''}>
     <section className="card oversight-plants" aria-label="발전소별 운영 상태">
       <div className="workflow-card-heading">
-        <h2>발전소별 운영 상태 <small>{visible.length}곳</small></h2>
-        <div className="segmented">
+        <div><h2>발전소별 운영 상태 <small>{visible.length}개소</small></h2>
+          <small>발전소를 선택하면 상세 정보를 확인할 수 있습니다.</small></div>
+        <div className="segmented" role="group" aria-label="발전소 보기 방식">
           <button aria-pressed={mode === 'card'} className={mode === 'card' ? 'active' : ''} onClick={() => setMode('card')}><LayoutGrid size={15} />카드</button>
           <button aria-pressed={mode === 'table'} className={mode === 'table' ? 'active' : ''} onClick={() => setMode('table')}><List size={15} />표</button>
         </div>
       </div>
-      <div className="workflow-actions oversight-filters">
-        {['', ...statuses].map(status => <button key={status} className="icon-btn" aria-pressed={filter === status} onClick={() => setFilter(status)}>
-          {status || '전체'} {status ? rows.filter(row => row.status === status).length : rows.length}
-        </button>)}
-      </div>
-      <div className="workflow-context-controls">
-        <label>발전소 검색<input className="input" type="search" value={search} placeholder="발전소명 또는 주소" onChange={e => setSearch(e.target.value)} /></label>
-        <label>정렬<select value={sort.key} onChange={e => setSort({ key: e.target.value, direction: e.target.value === 'name' ? 1 : -1 })}>
-          {columns.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-        </select></label>
+      {['attention', 'farming'].includes(filter) && <h3 className="plant-filter-title">{filter === 'attention' ? '주의·이상 발전소' : '영농 확인 필요'}</h3>}
+      <div className="workflow-actions oversight-filters" role="group" aria-label="발전소 상태 필터">
+        {Object.entries(filters).map(([key, label]) => {
+          const count = rows.filter(row => matches(row, key)).length
+          if (key === 'unknown' && !count) return null
+          return <button key={key} className="icon-btn" aria-pressed={filter === key}
+            onClick={() => setParams(key ? { status: key } : {}, { replace: true })}>
+            {key ? <Status level={key}>{label} {count}</Status> : label + ' ' + count}
+          </button>
+        })}
+        <input className="input" type="search" value={search} aria-label="발전소 검색" placeholder="발전소명 또는 위치 검색" onChange={e => setSearch(e.target.value)} />
+        <select aria-label="정렬" value={sort.key} onChange={e => setSort({ key: e.target.value, direction: e.target.value === 'name' ? 1 : -1 })}>
+          {columns.map(([key, title]) => <option key={key} value={key}>{title}순</option>)}
+        </select>
       </div>
       {!visible.length ? <p>조건에 맞는 발전소가 없습니다.</p> :
         <PagedList items={visible} key={filter + search + sort.key + sort.direction} label="발전소" size={9}>{items => mode === 'card'
-          ? <div className="oversight-grid">{items.map(row => <button type="button" key={row.plant.id} aria-pressed={selected === row.plant.id} onClick={() => select(row)}>
-            <strong>{row.plant.name}</strong><span>{row.status}</span>
-            <span>현재 출력 <b>{number(row.power, 'kW')}</b></span>
-            <span>금일 발전량 <b>{number(row.daily, 'kWh')}</b></span>
-            <span>영농 이행률 <b>{row.farmingFailed ? '조회 실패' : number(rate(row), '%')}</b></span>
-          </button>)}</div>
-          : <div className="table-wrap"><table className="data"><thead><tr>{columns.map(([key, title]) =>
-            <th key={key} aria-sort={key === sort.key ? sort.direction === 1 ? 'ascending' : 'descending' : undefined}>
-              <button onClick={() => setSort({ key, direction: sort.key === key ? -sort.direction : 1 })}>{title}{sort.key === key ? sort.direction === 1 ? ' ↑' : ' ↓' : ''}</button>
-            </th>)}</tr></thead><tbody>{items.map(row => <tr key={row.plant.id}>{display(row).map((cell, i) =>
-              <td key={columns[i][0]}>{i === 0 ? <button className="icon-btn" onClick={() => select(row)}>{cell}<ChevronRight size={14} /></button> : cell}</td>)}</tr>)}</tbody></table></div>
+          ? <div className="oversight-grid">{items.map(row => <PlantCard key={row.plant.id} row={row} selected={selected === row.plant.id} select={event => select(row, event)} />)}</div>
+          : <PlantTable items={items} selected={selected} select={select} sort={sort} setSort={setSort} />
         }</PagedList>}
     </section>
-    {detail && <Detail key={detail.plant.id} row={detail} close={() => setSelected('')} />}
+    {detail && <Detail key={detail.plant.id} row={detail} close={close} />}
   </div>
 }
 
@@ -150,10 +230,18 @@ export default function OversightPlants() {
     window.addEventListener(REVIEW_CHANGED, data.reload)
     return () => window.removeEventListener(REVIEW_CHANGED, data.reload)
   }, [data.reload])
+  const queue = useQueue()
+  const pending = new Map()
+  for (const item of queue.data?.draft || []) pending.set(item.plant_id, (pending.get(item.plant_id) || 0) + 1)
+  const rows = (data.data || []).map(row => {
+    const count = queue.data?.draft ? pending.get(row.plant.id) || 0 : null
+    const { level, power, farming } = plantCondition(row, count)
+    return { ...row, level, generation: power, agriculture: farming }
+  })
   return <>
-    <Summary rows={data.data || []} loading={data.loading} />
-    <ReviewCards />
+    <Summary rows={rows} loading={data.loading} />
+    <ReviewCards queue={queue} />
     <QueryStatus state={data} />
-    {data.data && <PlantList rows={data.data} />}
+    {data.data && <PlantList rows={rows} />}
   </>
 }

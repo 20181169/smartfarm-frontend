@@ -37,7 +37,7 @@ function makeRecords(plant, index) {
   }
   const activities = plans.map((plan, i) => ({
     ...plan, event_id: plant_id + '-activity-' + i, started_at: time, updated_at: time,
-    status: i === 0 ? 'confirmed' : 'draft', matched_plan_id: i === 0 ? plan.plan_id : null,
+    status: i === 0 || index !== 1 ? 'confirmed' : 'draft', matched_plan_id: i === 0 ? plan.plan_id : null,
     evidence_count: i === 0 ? 1 : 0,
     evidence: i === 0 ? [{ analysis_id: photo.analysis_id, vision_status: photo.status, evidence_at: time }] : [],
   }))
@@ -101,7 +101,7 @@ export function createPreview(roleCode) {
   for (const data of records) {
     const { plant, report, history, plans, activities, photo } = data
     responses.set('/dashboard/plants/' + plant.plant_id + '/overview', {
-      plant, devices: { inverters: 1, cameras: 0 }, collector_health: { overall_status: 'HEALTHY' },
+      plant, devices: { inverters: 1, cameras: 0 }, collector_health: { overall_status: plant.plant_id === 'preview-3' ? 'DOWN' : 'HEALTHY' },
       data_status: { last_updated_at: data.readings[0].measured_at },
     })
     responses.set(archive + '/' + report.report_id, report)
@@ -163,7 +163,7 @@ export function createPreview(roleCode) {
         case '/farming-plans/reports/assessment-status':
           return page(plans.map(plan => ({ ...plan, plan_status: plan.status, phase: 'monitoring' })))
         case '/farming-plans/reports/assessment-summary':
-          return { plant_id: plant.plant_id, total_plans: plans.length, assessment_counts: { fulfilled: 1 } }
+          return { plant_id: plant.plant_id, total_plans: plans.length, assessment_counts: { fulfilled: 1, not_fulfilled: 0, unable_to_determine: 0, unassessed_review_required: 0 } }
       }
     }
     throw new Error('샘플 화면에서 제공하지 않는 자료입니다.')

@@ -15,7 +15,7 @@ const cards = [
   { key: 'pending_final_approval', path: '/compliance-report', icon: Stamp },
 ]
 
-function useQueue(filter) {
+export function useQueue(filter) {
   const { user, backendPlants } = useApp()
   const queue = useWorkflowQuery(signal => loadQueues(backendPlants, user, signal, filter),
     [user, backendPlants, filter], false, { pollWhileVisible: true, pollIntervalMs: 60000 })
@@ -26,9 +26,8 @@ function useQueue(filter) {
   return queue
 }
 
-export function ReviewCards() {
+export function ReviewCards({ queue }) {
   const { user, hasPermission } = useApp()
-  const queue = useQueue()
   const stage = reportReviewStage(user)
   const canProcess = {
     draft: hasPermission('farming_activity:read') && hasPermission('farming_activity:review'),

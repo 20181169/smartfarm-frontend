@@ -110,6 +110,33 @@ export function activitySummary(data, plantId) {
   return { total, fulfilled }
 }
 
+export const conditionLabels = { normal: '정상', warning: '주의', error: '이상', unknown: '미확인' }
+
+function farmingCondition(summary, farming, pending) {
+  const counts = summary?.assessment_counts
+  if (farming && counts.not_fulfilled > 0) return { level: 'error', label: '미이행 판정' }
+  if (pending > 0) return { level: 'warning', label: '검토 대기 ' + pending + '건' }
+  if (!farming) return { level: 'unknown', label: '평가 미확인' }
+  if (counts.unable_to_determine > 0 || counts.unassessed_review_required > 0 || summary.phase_counts?.review_required > 0) {
+    return { level: 'warning', label: '확인 필요' }
+  }
+  if (!farming.total) return { level: 'unknown', label: '계획 없음' }
+  if (pending == null || !['not_fulfilled', 'unable_to_determine', 'unassessed_review_required'].every(key => counts[key] === 0)) {
+    return { level: 'unknown', label: '확인 자료 부족' }
+  }
+  return { level: 'normal', label: '정상' }
+}
+
+export function plantCondition(row, pending) {
+  const power = {
+    level: { '계측 중': 'normal', '수집 장애': 'error', '수신 지연': 'warning', '계측 누락': 'warning' }[row.status] || 'unknown',
+    label: row.status,
+  }
+  const farming = farmingCondition(row.summary, row.farming, pending)
+  const level = ['error', 'warning', 'unknown', 'normal'].find(key => key === power.level || key === farming.level)
+  return { power, farming, level }
+}
+
 export function powerStatus(overview, live, failed) {
   if (failed) return '조회 실패'
   if (overview?.devices?.inverters === 0) return '장비 미등록'
@@ -138,7 +165,7 @@ export async function loadPlantStatus(plants, user, signal) {
     const farmingFailed = summary.status === 'rejected' || (summary.value && !farming)
     const power = status === '계측 중' ? live.value.currentPowerKw : null
     const daily = status === '계측 중' && !live.value.todayGenPartial ? live.value.todayGenKwh : null
-    return { plant, info, live: live.value, status, power, daily, farming, farmingFailed }
+    return { plant, info, live: live.value, status, power, daily, farming, farmingFailed, summary: summary.value }
   })
 }
 

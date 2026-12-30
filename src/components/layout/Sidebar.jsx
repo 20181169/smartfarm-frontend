@@ -2,7 +2,7 @@ import { isWorkspaceUser } from '../../lib/permissions.js'
 import { demoEnabled } from '../../lib/demoMode'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, CircleAlert, Sprout } from 'lucide-react'
 import { settingsDestination } from '../../lib/workspaceNavigation'
 import { navigationItems } from './navConfig'
 import { useApp } from '../../context/useApp'
@@ -76,11 +76,21 @@ export default function Sidebar({ open, onClose, area }) {
     if (item.tab) return path === workspace && item.tab === activeTab
     return item.to === path || (item.to === '/' && path === '/overview' && !items.some(entry => entry.to === '/overview'))
   }
+  const status = new URLSearchParams(search).get('status')
   const nav = { user, hasPermission, params, sample, onClose, selected, area }
+  const monitor = path === '/oversight' && items.find(item => item.to === '/oversight')
+  const links = monitor ? [
+    { ...monitor, label: '통합관제', search: '' },
+    { ...monitor, label: '주의·이상 발전소', icon: CircleAlert, search: '?status=attention' },
+    { ...monitor, label: '영농 확인 필요', icon: Sprout, search: '?status=farming' },
+  ] : []
   return <>
     <aside id="primary-sidebar" className={`sidebar ${open ? 'open' : ''}`} aria-label="주 메뉴">
       <ul className="nav-list">
+        {links.map(link => <MenuLink key={link.search} item={link}
+          nav={{ ...nav, selected: () => link.search === (status ? '?status=' + status : '') }} />)}
         {items.map(item => {
+          if (monitor === item) return null
           if (!item.children) return <MenuLink key={item.to || item.tab} item={item} nav={nav} />
           const current = item.children.some(selected) || (item.to === path && activeTab === 'intro')
           return <MenuGroup key={[user?.roleCode, item.id || item.to, current].join('-')} item={item} nav={nav} current={current} />

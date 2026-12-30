@@ -44,7 +44,7 @@ export default function AuthOverlay({ onClose, notice = '' }) {
 
   const showPreview = role => {
     openPreview(role)
-    navigate(role === 'PLANT_OPERATOR' ? '/' : '/farming-workspace?tab=intro', { replace: true })
+    navigate(role === 'PLANT_OPERATOR' ? '/' : '/oversight', { replace: true })
     onClose()
   }
 

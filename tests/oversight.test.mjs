@@ -1,7 +1,7 @@
 import { checksum, approvalRecord } from './report-fixtures.cjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadQueues, loadPlantStatus, loadReportIndex, powerStatus } from '../src/lib/oversight.js'
+import { plantCondition, loadQueues, loadPlantStatus, loadReportIndex, powerStatus } from '../src/lib/oversight.js'
 import { setToken } from '../src/lib/api.js'
 
 const plants = [{ id: 'a' }, { id: 'b' }]
@@ -122,6 +122,24 @@ test('read-only users cannot act and missing permissions do not issue requests',
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(loadQueues(plants, viewer, controller.signal), { name: 'AbortError' })
+})
+
+test('plant condition prioritizes confirmed faults over review needs and distinguishes missing data', () => {
+  const row = {
+    status: '계측 중', farming: { total: 3, fulfilled: 1 },
+    summary: { assessment_counts: { not_fulfilled: 0, unable_to_determine: 0, unassessed_review_required: 0 } },
+  }
+  assert.equal(plantCondition(row, 0).level, 'normal')
+  assert.equal(plantCondition(row, 1).level, 'warning')
+  assert.equal(plantCondition({ ...row, status: '수집 장애' }, 1).level, 'error')
+  assert.equal(plantCondition({ ...row, status: '수신 지연' }, 0).level, 'warning')
+  assert.equal(plantCondition({ ...row, status: '조회 실패' }, 0).level, 'unknown')
+  assert.equal(plantCondition(row, null).level, 'unknown')
+  assert.equal(plantCondition({ ...row, farming: null }, 0).level, 'unknown')
+  row.summary.assessment_counts.unassessed_review_required = 1
+  assert.equal(plantCondition(row, 0).level, 'warning')
+  row.summary.assessment_counts.not_fulfilled = 1
+  assert.equal(plantCondition(row, 0).level, 'error')
 })
 
 test('actual zero output remains distinct from missing equipment, stale data and collection failure', async t => {
